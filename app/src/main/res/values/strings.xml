@@ -71,10 +71,6 @@
     <string name="onboarding_finish_hint">Notification access is required to finish.</string>
 
     <string name="home_status_ok">Service is running</string>
-    <plurals name="home_status_ok_detail">
-        <item quantity="one">%d notification prioritized today</item>
-        <item quantity="other">%d notifications prioritized today</item>
-    </plurals>
     <string name="home_status_no_permission">Notification access is off</string>
     <string name="home_status_disconnected">Listener is not connected</string>
     <string name="home_last_connected">Last connected %1$s</string>

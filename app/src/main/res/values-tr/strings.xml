@@ -71,10 +71,6 @@
     <string name="onboarding_finish_hint">Bitirmek için bildirim erişimi gerekir.</string>
 
     <string name="home_status_ok">Servis çalışıyor</string>
-    <plurals name="home_status_ok_detail">
-        <item quantity="one">Bugün %d bildirim öne çıkarıldı</item>
-        <item quantity="other">Bugün %d bildirim öne çıkarıldı</item>
-    </plurals>
     <string name="home_status_no_permission">Bildirim erişimi kapalı</string>
     <string name="home_status_disconnected">Dinleyici bağlı değil</string>
     <string name="home_last_connected">Son bağlantı: %1$s</string>

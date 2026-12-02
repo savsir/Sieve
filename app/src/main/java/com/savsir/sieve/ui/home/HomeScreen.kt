@@ -42,7 +42,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -156,12 +155,7 @@ private fun StatusCard(s: HomeState, context: Context) {
             )
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 if (s.listenerOk) {
-                    val n = s.today[DecisionKind.PRIORITIZED] ?: 0
                     Text(stringResource(R.string.home_status_ok), style = MaterialTheme.typography.titleLarge)
-                    Text(
-                        pluralStringResource(R.plurals.home_status_ok_detail, n, n),
-                        style = MaterialTheme.typography.bodyMedium,
-                    )
                 } else {
                     val missing = HomeWarning.LISTENER_PERMISSION_MISSING in s.warnings
                     Text(
