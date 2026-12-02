@@ -1,0 +1,325 @@
+package com.savsir.sieve.ui.rules
+
+import android.app.Application
+import android.util.Log
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.savsir.sieve.core.engine.ConditionMatcher
+import com.savsir.sieve.core.model.Level
+import com.savsir.sieve.core.model.LevelColors
+import com.savsir.sieve.core.model.MatchMode
+import com.savsir.sieve.core.model.Rule
+import com.savsir.sieve.core.model.RuleAction
+import com.savsir.sieve.core.model.RuleSource
+import com.savsir.sieve.core.model.TextCondition
+import com.savsir.sieve.core.model.TimeWindow
+import com.savsir.sieve.data.AppContainer
+import com.savsir.sieve.service.AppInfoCache
+import java.time.DayOfWeek
+import kotlin.coroutines.cancellation.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.FlowPreview
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+enum class RuleFormError {
+    NAME_EMPTY,
+    LEVEL_REQUIRED,
+    THROTTLE_WINDOW_REQUIRED,
+    INVALID_TITLE_REGEX,
+    INVALID_TEXT_REGEX,
+    INVALID_SENDER_REGEX,
+    NO_CONDITION,
+    ALLOWLIST_APPS_REQUIRED,
+}
+
+/** Editable mirror of [Rule]: strings and booleans only. */
+data class RuleForm(
+    val id: Long = 0,
+    val name: String = "",
+    val enabled: Boolean = true,
+    val packages: Set<String> = emptySet(),
+    val titleMode: MatchMode = MatchMode.CONTAINS,
+    val titlePattern: String = "",
+    val textMode: MatchMode = MatchMode.CONTAINS,
+    val textPattern: String = "",
+    val senderMode: MatchMode = MatchMode.CONTAINS,
+    val senderPattern: String = "",
+    val requiresAmount: Boolean = false,
+    val requiresRedacted: Boolean = false,
+    val timeEnabled: Boolean = false,
+    val startMinute: Int = DEFAULT_START,
+    val endMinute: Int = DEFAULT_END,
+    val days: Set<DayOfWeek> = emptySet(),
+    val action: RuleAction = RuleAction.PRIORITIZE,
+    val level: Level? = Level.HIGH,
+    /** Throttle window in minutes, as typed. */
+    val throttleMinutes: String = "",
+    val source: RuleSource = RuleSource.USER,
+    val presetId: String? = null,
+    val hitCount: Long = 0,
+    val lastHitAt: Long? = null,
+) {
+    fun validate(matcher: ConditionMatcher): List<RuleFormError> {
+        val errors = mutableListOf<RuleFormError>()
+        if (name.isBlank()) errors += RuleFormError.NAME_EMPTY
+        if (action == RuleAction.PRIORITIZE && level == null) errors += RuleFormError.LEVEL_REQUIRED
+        if (action == RuleAction.ALLOWLIST && packages.isEmpty()) errors += RuleFormError.ALLOWLIST_APPS_REQUIRED
+        if (action == RuleAction.THROTTLE) {
+            val m = throttleMinutes.trim().toLongOrNull()
+            if (m == null || m !in 1..MAX_THROTTLE_MINUTES) errors += RuleFormError.THROTTLE_WINDOW_REQUIRED
+        }
+        fun bad(mode: MatchMode, pattern: String) =
+            mode == MatchMode.REGEX && pattern.isNotBlank() && matcher.regexError(pattern) != null
+        if (bad(titleMode, titlePattern)) errors += RuleFormError.INVALID_TITLE_REGEX
+        if (bad(textMode, textPattern)) errors += RuleFormError.INVALID_TEXT_REGEX
+        if (bad(senderMode, senderPattern)) errors += RuleFormError.INVALID_SENDER_REGEX
+        if (packages.isEmpty() && titlePattern.isBlank() && textPattern.isBlank() && senderPattern.isBlank() &&
+            !requiresAmount && !requiresRedacted && !timeEnabled
+        ) {
+            errors += RuleFormError.NO_CONDITION
+        }
+        return errors
+    }
+
+    fun toRule(): Rule {
+        fun cond(mode: MatchMode, pattern: String) =
+            if (pattern.isBlank()) null else TextCondition(mode, pattern)
+        val prioritize = action == RuleAction.PRIORITIZE
+        return Rule(
+            id = id,
+            name = name.trim(),
+            enabled = enabled,
+            packages = packages,
+            title = cond(titleMode, titlePattern),
+            text = cond(textMode, textPattern),
+            sender = cond(senderMode, senderPattern),
+            requiresAmount = requiresAmount,
+            requiresRedacted = requiresRedacted,
+            timeWindow = if (timeEnabled) TimeWindow(startMinute, endMinute, days) else null,
+            action = action,
+            level = if (prioritize) level else null,
+            throttleWindowMs = if (action == RuleAction.THROTTLE) {
+                throttleMinutes.trim().toLongOrNull()?.times(60_000L)
+            } else {
+                null
+            },
+            source = source,
+            presetId = presetId,
+            hitCount = hitCount,
+            lastHitAt = lastHitAt,
+        )
+    }
+
+    companion object {
+        const val DEFAULT_START = 9 * 60
+        const val DEFAULT_END = 17 * 60
+        const val MAX_THROTTLE_MINUTES = 525_600L
+    }
+}
+
+fun RuleForm.Companion.from(rule: Rule): RuleForm = RuleForm(
+    id = rule.id,
+    name = rule.name,
+    enabled = rule.enabled,
+    packages = rule.packages,
+    titleMode = rule.title?.mode ?: MatchMode.CONTAINS,
+    titlePattern = rule.title?.pattern.orEmpty(),
+    textMode = rule.text?.mode ?: MatchMode.CONTAINS,
+    textPattern = rule.text?.pattern.orEmpty(),
+    senderMode = rule.sender?.mode ?: MatchMode.CONTAINS,
+    senderPattern = rule.sender?.pattern.orEmpty(),
+    requiresAmount = rule.requiresAmount,
+    requiresRedacted = rule.requiresRedacted,
+    timeEnabled = rule.timeWindow != null,
+    startMinute = rule.timeWindow?.startMinute ?: RuleForm.DEFAULT_START,
+    endMinute = rule.timeWindow?.endMinute ?: RuleForm.DEFAULT_END,
+    days = rule.timeWindow?.days ?: emptySet(),
+    action = rule.action,
+    level = rule.level,
+    throttleMinutes = rule.throttleWindowMs?.let { (it / 60_000L).toString() }.orEmpty(),
+    source = rule.source,
+    presetId = rule.presetId,
+    hitCount = rule.hitCount,
+    lastHitAt = rule.lastHitAt,
+)
+
+data class AppEntry(val pkg: String, val label: String)
+
+@OptIn(FlowPreview::class)
+class RuleEditViewModel(
+    private val container: AppContainer,
+    private val app: Application,
+    private val ruleId: Long,
+    prefillPackage: String?,
+    prefillTitle: String?,
+    prefillSender: String?,
+) : ViewModel() {
+    val appInfo = AppInfoCache(app.packageManager)
+
+    /** Null while an existing rule is loading. */
+    private val _form = MutableStateFlow<RuleForm?>(null)
+    val form: StateFlow<RuleForm?> = _form
+
+    /** The form as loaded (or prefilled), to detect unsaved changes. */
+    private val _initialForm = MutableStateFlow<RuleForm?>(null)
+
+    /** True when the form differs from what was loaded, ignoring edits that do not change the saved rule. */
+    val hasUnsavedChanges: StateFlow<Boolean> = combine(_form, _initialForm) { current, initial ->
+        current != null && initial != null && current.toRule() != initial.toRule()
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, false)
+
+    private val _notFound = MutableStateFlow(false)
+    val notFound: StateFlow<Boolean> = _notFound
+
+    private val _saving = MutableStateFlow(false)
+    val saving: StateFlow<Boolean> = _saving
+
+    private val _saveFailed = MutableStateFlow(false)
+    val saveFailed: StateFlow<Boolean> = _saveFailed
+
+    private val _deleteFailed = MutableStateFlow(false)
+    val deleteFailed: StateFlow<Boolean> = _deleteFailed
+
+    private val _errors = MutableStateFlow<Set<RuleFormError>>(emptySet())
+    private val showAllErrors = MutableStateFlow(false)
+
+    /** Regex errors are always shown; the rest only after the first failed save. */
+    val visibleErrors: StateFlow<Set<RuleFormError>> = combine(_errors, showAllErrors) { e, all ->
+        if (all) e else e.filter { it in REGEX_ERRORS }.toSet()
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, emptySet())
+
+    private val _apps = MutableStateFlow<List<AppEntry>?>(null)
+    val apps: StateFlow<List<AppEntry>?> = _apps
+
+    /** Level colours from the settings, for the level picker. */
+    val levelColors: StateFlow<Map<Level, Int>> = container.settings.settings
+        .map { it.levelColors }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), LevelColors.DEFAULT)
+
+    init {
+        if (ruleId == 0L) {
+            val titleCond = prefillTitle?.takeIf { it.isNotBlank() }
+            val senderCond = prefillSender?.takeIf { it.isNotBlank() }
+            val initial = RuleForm(
+                packages = setOfNotNull(prefillPackage?.takeIf { it.isNotBlank() }),
+                titlePattern = titleCond.orEmpty(),
+                senderPattern = senderCond.orEmpty(),
+            )
+            _initialForm.value = initial
+            _form.value = initial
+        } else {
+            viewModelScope.launch {
+                try {
+                    val rule = container.rules.rules.first().firstOrNull { it.id == ruleId }
+                    if (rule == null) {
+                        _notFound.value = true
+                    } else {
+                        val initial = RuleForm.from(rule)
+                        _initialForm.value = initial
+                        _form.value = initial
+                    }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    Log.w(TAG, "Loading rule failed: ${e.javaClass.simpleName}")
+                    _notFound.value = true
+                }
+            }
+        }
+        // Debounced validation, so the matcher's regex cache does not grow on every keystroke.
+        viewModelScope.launch {
+            _form.filterNotNull().debounce(DEBOUNCE_MS).collect { f ->
+                _errors.value = withContext(Dispatchers.Default) { f.validate(container.matcher).toSet() }
+            }
+        }
+        viewModelScope.launch {
+            _apps.value = withContext(Dispatchers.IO) { loadInstalledApps() }
+        }
+    }
+
+    fun update(transform: (RuleForm) -> RuleForm) {
+        _form.value = _form.value?.let(transform)
+    }
+
+    fun save(onDone: () -> Unit) {
+        val f = _form.value ?: return
+        if (_saving.value) return
+        val errors = f.validate(container.matcher)
+        _errors.value = errors.toSet()
+        if (errors.isNotEmpty()) {
+            showAllErrors.value = true
+            return
+        }
+        _saving.value = true
+        _saveFailed.value = false
+        _deleteFailed.value = false
+        viewModelScope.launch {
+            try {
+                container.rules.upsert(f.toRule())
+                onDone()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w(TAG, "Saving rule failed: ${e.javaClass.simpleName}")
+                _saveFailed.value = true
+            } finally {
+                _saving.value = false
+            }
+        }
+    }
+
+    /** Deletes the loaded rule; does nothing for a rule that has not been saved yet. */
+    fun delete(onDone: () -> Unit) {
+        val f = _form.value ?: return
+        if (f.id == 0L || _saving.value) return
+        _saving.value = true
+        _deleteFailed.value = false
+        _saveFailed.value = false
+        viewModelScope.launch {
+            try {
+                container.rules.delete(f.id)
+                onDone()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w(TAG, "Deleting rule failed: ${e.javaClass.simpleName}")
+                _deleteFailed.value = true
+            } finally {
+                _saving.value = false
+            }
+        }
+    }
+
+    @Suppress("DEPRECATION")
+    private fun loadInstalledApps(): List<AppEntry> = try {
+        val pm = app.packageManager
+        pm.getInstalledApplications(0)
+            .map { AppEntry(it.packageName, pm.getApplicationLabel(it).toString().ifBlank { it.packageName }) }
+            .sortedBy { it.label.lowercase() }
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        Log.w(TAG, "Listing apps failed: ${e.javaClass.simpleName}")
+        emptyList()
+    }
+
+    private companion object {
+        const val TAG = "SieveRuleEdit"
+        const val DEBOUNCE_MS = 300L
+        val REGEX_ERRORS = setOf(
+            RuleFormError.INVALID_TITLE_REGEX,
+            RuleFormError.INVALID_TEXT_REGEX,
+            RuleFormError.INVALID_SENDER_REGEX,
+        )
+    }
+}

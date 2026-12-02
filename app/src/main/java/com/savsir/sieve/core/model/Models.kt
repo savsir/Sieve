@@ -1,0 +1,67 @@
+package com.savsir.sieve.core.model
+
+import java.time.DayOfWeek
+import kotlinx.serialization.Serializable
+
+enum class Level { NORMAL, HIGH, CRITICAL }
+
+/**
+ * [ALLOWLIST] gates its apps: a notification from one of the rule's [Rule.packages] (during its
+ * [Rule.timeWindow], if any) that does not match the rule's other conditions is blocked.
+ */
+enum class RuleAction { PRIORITIZE, BLOCK, STACK, THROTTLE, ALLOWLIST }
+
+enum class MatchMode { CONTAINS, REGEX }
+
+enum class RuleSource { PRESET, USER, IMPORT }
+
+/** Display order of the rules list; it does not affect matching. */
+enum class RuleSort { ADDED, NAME, ACTION }
+
+@Serializable
+data class TextCondition(val mode: MatchMode, val pattern: String)
+
+/** Minutes of day 0..1439; empty [days] means every day. */
+@Serializable
+data class TimeWindow(val startMinute: Int, val endMinute: Int, val days: Set<DayOfWeek>)
+
+const val SMS_PACKAGE_TOKEN = "@sms"
+
+/**
+ * Invariants (validated elsewhere, not here): [level] is required iff [action] is
+ * [RuleAction.PRIORITIZE]; [throttleWindowMs] is required iff [action] is [RuleAction.THROTTLE];
+ * [packages] must not be empty when [action] is [RuleAction.ALLOWLIST].
+ * A prioritized notification is posted at exactly the highest [level] among its matched rules.
+ */
+@Serializable
+data class Rule(
+    val id: Long = 0,
+    val name: String,
+    val enabled: Boolean = true,
+    val packages: Set<String> = emptySet(),
+    val title: TextCondition? = null,
+    val text: TextCondition? = null,
+    val sender: TextCondition? = null,
+    val requiresAmount: Boolean = false,
+    val requiresRedacted: Boolean = false,
+    val timeWindow: TimeWindow? = null,
+    val action: RuleAction,
+    val level: Level? = null,
+    val throttleWindowMs: Long? = null,
+    val source: RuleSource = RuleSource.USER,
+    val presetId: String? = null,
+    val hitCount: Long = 0,
+    val lastHitAt: Long? = null,
+)
+
+data class NotificationSnapshot(
+    val key: String,
+    val packageName: String,
+    val appLabel: String,
+    val title: String,
+    val text: String,
+    val sender: String?,
+    val postedAt: Long,
+    val isSms: Boolean,
+    val isRedacted: Boolean,
+)

@@ -1,0 +1,37 @@
+package com.savsir.sieve.core.model
+
+enum class DecisionKind {
+    PRIORITIZED, BLOCKED, STACKED, THROTTLED, PASSED,
+
+    /** No longer produced (levels are no longer score-based); kept so older history rows still load. */
+    PASSED_LOW_SCORE,
+}
+
+sealed interface Decision {
+    val kind: DecisionKind
+    val matchedRuleIds: List<Long>
+
+    data class Prioritize(
+        val level: Level,
+        override val matchedRuleIds: List<Long>,
+        val reasonRuleName: String,
+    ) : Decision {
+        override val kind: DecisionKind get() = DecisionKind.PRIORITIZED
+    }
+
+    data class Block(override val matchedRuleIds: List<Long>) : Decision {
+        override val kind: DecisionKind get() = DecisionKind.BLOCKED
+    }
+
+    data class Stack(override val matchedRuleIds: List<Long>) : Decision {
+        override val kind: DecisionKind get() = DecisionKind.STACKED
+    }
+
+    data class Throttle(override val matchedRuleIds: List<Long>) : Decision {
+        override val kind: DecisionKind get() = DecisionKind.THROTTLED
+    }
+
+    data class Pass(override val matchedRuleIds: List<Long>) : Decision {
+        override val kind: DecisionKind get() = DecisionKind.PASSED
+    }
+}

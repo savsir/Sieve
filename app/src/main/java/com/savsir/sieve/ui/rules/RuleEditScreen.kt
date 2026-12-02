@@ -1,0 +1,887 @@
+@file:OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class, ExperimentalLayoutApi::class)
+
+package com.savsir.sieve.ui.rules
+
+import android.text.format.DateFormat
+import androidx.activity.compose.BackHandler
+import androidx.annotation.StringRes
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.ArrowForward
+import androidx.compose.material.icons.automirrored.filled.Notes
+import androidx.compose.material.icons.automirrored.outlined.HelpOutline
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Apps
+import androidx.compose.material.icons.filled.Bolt
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Code
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.ErrorOutline
+import androidx.compose.material.icons.filled.FilterAlt
+import androidx.compose.material.icons.filled.Payments
+import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.Save
+import androidx.compose.material.icons.filled.Schedule
+import androidx.compose.material.icons.filled.Sms
+import androidx.compose.material.icons.filled.Timer
+import androidx.compose.material.icons.filled.Title
+import androidx.compose.material.icons.filled.VisibilityOff
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.FilledIconButton
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.InputChip
+import androidx.compose.material3.InputChipDefaults
+import androidx.compose.material3.LoadingIndicator
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedCard
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TimePicker
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.material3.rememberTimePickerState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.savsir.sieve.R
+import com.savsir.sieve.core.model.Level
+import com.savsir.sieve.core.model.MatchMode
+import com.savsir.sieve.core.model.RuleAction
+import com.savsir.sieve.core.model.SMS_PACKAGE_TOKEN
+import com.savsir.sieve.service.AppInfoCache
+import com.savsir.sieve.ui.history.AppIcon
+import java.time.DayOfWeek
+import java.time.format.TextStyle
+import java.util.Locale
+
+private fun formatMinute(minute: Int): String = "%02d:%02d".format(minute / 60, minute % 60)
+
+@StringRes
+private fun actionDescription(action: RuleAction): Int = when (action) {
+    RuleAction.PRIORITIZE -> R.string.rule_action_prioritize_desc
+    RuleAction.BLOCK -> R.string.rule_action_block_desc
+    RuleAction.STACK -> R.string.rule_action_stack_desc
+    RuleAction.THROTTLE -> R.string.rule_action_throttle_desc
+    RuleAction.ALLOWLIST -> R.string.rule_action_allowlist_desc
+}
+
+@Composable
+fun RuleEditScreen(viewModel: RuleEditViewModel, onClose: () -> Unit) {
+    val form by viewModel.form.collectAsStateWithLifecycle()
+    val errors by viewModel.visibleErrors.collectAsStateWithLifecycle()
+    val notFound by viewModel.notFound.collectAsStateWithLifecycle()
+    val saving by viewModel.saving.collectAsStateWithLifecycle()
+    val saveFailed by viewModel.saveFailed.collectAsStateWithLifecycle()
+    val deleteFailed by viewModel.deleteFailed.collectAsStateWithLifecycle()
+    val apps by viewModel.apps.collectAsStateWithLifecycle()
+    val levelColors by viewModel.levelColors.collectAsStateWithLifecycle()
+    val hasUnsavedChanges by viewModel.hasUnsavedChanges.collectAsStateWithLifecycle()
+
+    var discardDialog by remember { mutableStateOf(false) }
+    val requestClose = { if (hasUnsavedChanges && !saving) discardDialog = true else onClose() }
+    BackHandler(enabled = hasUnsavedChanges && !saving) { discardDialog = true }
+
+    if (discardDialog) {
+        AlertDialog(
+            onDismissRequest = { discardDialog = false },
+            icon = { Icon(Icons.Filled.ErrorOutline, contentDescription = null) },
+            title = { Text(stringResource(R.string.rule_unsaved_title)) },
+            text = { Text(stringResource(R.string.rule_unsaved_message)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    discardDialog = false
+                    onClose()
+                }) {
+                    Text(stringResource(R.string.rule_unsaved_discard), color = MaterialTheme.colorScheme.error)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { discardDialog = false }) {
+                    Text(stringResource(R.string.rule_unsaved_keep_editing))
+                }
+            },
+        )
+    }
+
+    val f = form
+    val titleRes = if (f != null && f.id != 0L) R.string.rule_edit_title else R.string.rule_new_title
+    var appPicker by remember { mutableStateOf(false) }
+    var helpDialog by remember { mutableStateOf(false) }
+    var deleteDialog by remember { mutableStateOf(false) }
+
+    if (helpDialog) ConditionHelpDialog(onDismiss = { helpDialog = false })
+
+    if (deleteDialog) {
+        AlertDialog(
+            onDismissRequest = { deleteDialog = false },
+            icon = { Icon(Icons.Filled.Delete, contentDescription = null) },
+            title = { Text(stringResource(R.string.rules_confirm_delete_title)) },
+            text = { Text(stringResource(R.string.rule_delete_message)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    deleteDialog = false
+                    viewModel.delete(onClose)
+                }) {
+                    Text(stringResource(R.string.rules_delete), color = MaterialTheme.colorScheme.error)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { deleteDialog = false }) { Text(stringResource(R.string.rule_time_cancel)) }
+            },
+        )
+    }
+
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = { Text(stringResource(titleRes)) },
+                navigationIcon = {
+                    IconButton(onClick = requestClose) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.rule_back))
+                    }
+                },
+                actions = {
+                    IconButton(onClick = { helpDialog = true }) {
+                        Icon(Icons.AutoMirrored.Outlined.HelpOutline, contentDescription = stringResource(R.string.rule_help))
+                    }
+                    if (f != null && f.id != 0L) {
+                        IconButton(onClick = { deleteDialog = true }, enabled = !saving) {
+                            Icon(Icons.Filled.Delete, contentDescription = stringResource(R.string.rules_delete))
+                        }
+                    }
+                    FilledIconButton(
+                        onClick = { viewModel.save(onClose) },
+                        enabled = f != null && !saving,
+                        modifier = Modifier.padding(end = 8.dp),
+                    ) {
+                        Icon(Icons.Filled.Save, contentDescription = stringResource(R.string.rule_save))
+                    }
+                },
+            )
+        },
+    ) { padding ->
+        if (f == null) {
+            Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.Center) {
+                if (notFound) {
+                    Text(stringResource(R.string.rule_not_found), style = MaterialTheme.typography.bodyLarge)
+                } else {
+                    LoadingIndicator()
+                }
+            }
+            return@Scaffold
+        }
+
+        val smsLabel = stringResource(R.string.rule_app_sms)
+        val labels = remember(apps, smsLabel) {
+            buildMap {
+                apps?.forEach { put(it.pkg, it.label) }
+                put(SMS_PACKAGE_TOKEN, smsLabel)
+            }
+        }
+
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(padding)
+                .imePadding()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 16.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            if (saveFailed) ErrorBanner(R.string.rule_save_failed)
+            if (deleteFailed) ErrorBanner(R.string.rule_delete_failed)
+            if (RuleFormError.NO_CONDITION in errors) ErrorBanner(R.string.rule_error_no_condition)
+
+            OutlinedTextField(
+                value = f.name,
+                onValueChange = { v -> viewModel.update { it.copy(name = v) } },
+                label = { Text(stringResource(R.string.rule_name)) },
+                placeholder = { Text(stringResource(R.string.rule_name_hint)) },
+                leadingIcon = { Icon(Icons.Filled.Edit, contentDescription = null) },
+                singleLine = true,
+                isError = RuleFormError.NAME_EMPTY in errors,
+                supportingText = errorText(RuleFormError.NAME_EMPTY in errors, R.string.rule_error_name_empty),
+                shape = MaterialTheme.shapes.large,
+                modifier = Modifier.fillMaxWidth(),
+            )
+
+            // Apps
+            SectionCard(Icons.Filled.Apps, R.string.rule_apps_title, R.string.rule_apps_desc) {
+                if (f.packages.isEmpty()) {
+                    val allowlist = f.action == RuleAction.ALLOWLIST
+                    Text(
+                        stringResource(if (allowlist) R.string.rule_error_allowlist_apps else R.string.rule_apps_any),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = if (RuleFormError.ALLOWLIST_APPS_REQUIRED in errors) {
+                            MaterialTheme.colorScheme.error
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        },
+                    )
+                } else {
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        f.packages.sortedBy { labels[it] ?: it }.forEach { pkg ->
+                            InputChip(
+                                selected = false,
+                                onClick = { viewModel.update { it.copy(packages = it.packages - pkg) } },
+                                label = { Text(labels[pkg] ?: pkg, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                                avatar = { AppAvatar(pkg, viewModel.appInfo, Modifier.size(InputChipDefaults.AvatarSize)) },
+                                trailingIcon = {
+                                    Icon(
+                                        Icons.Filled.Close,
+                                        contentDescription = stringResource(R.string.rule_remove),
+                                        modifier = Modifier.size(InputChipDefaults.IconSize),
+                                    )
+                                },
+                            )
+                        }
+                    }
+                }
+                FilledTonalButton(onClick = { appPicker = true }) {
+                    Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Text(stringResource(R.string.rule_apps_add), modifier = Modifier.padding(start = 8.dp))
+                }
+            }
+
+            // Conditions
+            SectionCard(Icons.Filled.FilterAlt, R.string.rule_conditions, R.string.rule_conditions_desc) {
+                ConditionField(
+                    label = R.string.rule_cond_title,
+                    icon = Icons.Filled.Title,
+                    mode = f.titleMode,
+                    pattern = f.titlePattern,
+                    invalid = RuleFormError.INVALID_TITLE_REGEX in errors,
+                    onMode = { m -> viewModel.update { it.copy(titleMode = m) } },
+                    onPattern = { p -> viewModel.update { it.copy(titlePattern = p) } },
+                )
+                ConditionField(
+                    label = R.string.rule_cond_text,
+                    icon = Icons.AutoMirrored.Filled.Notes,
+                    mode = f.textMode,
+                    pattern = f.textPattern,
+                    invalid = RuleFormError.INVALID_TEXT_REGEX in errors,
+                    onMode = { m -> viewModel.update { it.copy(textMode = m) } },
+                    onPattern = { p -> viewModel.update { it.copy(textPattern = p) } },
+                )
+                ConditionField(
+                    label = R.string.rule_cond_sender,
+                    icon = Icons.Filled.Person,
+                    mode = f.senderMode,
+                    pattern = f.senderPattern,
+                    invalid = RuleFormError.INVALID_SENDER_REGEX in errors,
+                    onMode = { m -> viewModel.update { it.copy(senderMode = m) } },
+                    onPattern = { p -> viewModel.update { it.copy(senderPattern = p) } },
+                )
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                Column {
+                    ToggleRow(
+                        icon = Icons.Filled.Payments,
+                        title = R.string.rule_requires_amount,
+                        description = R.string.rule_requires_amount_desc,
+                        checked = f.requiresAmount,
+                    ) { v -> viewModel.update { it.copy(requiresAmount = v) } }
+                    ToggleRow(
+                        icon = Icons.Filled.VisibilityOff,
+                        title = R.string.rule_requires_redacted,
+                        description = R.string.rule_requires_redacted_desc,
+                        checked = f.requiresRedacted,
+                    ) { v -> viewModel.update { it.copy(requiresRedacted = v) } }
+                    ToggleRow(
+                        icon = Icons.Filled.Schedule,
+                        title = R.string.rule_time_window,
+                        description = R.string.rule_time_window_desc,
+                        checked = f.timeEnabled,
+                    ) { v -> viewModel.update { it.copy(timeEnabled = v) } }
+                }
+                AnimatedVisibility(visible = f.timeEnabled) {
+                    TimeWindowEditor(
+                        startMinute = f.startMinute,
+                        endMinute = f.endMinute,
+                        days = f.days,
+                        onStart = { m -> viewModel.update { it.copy(startMinute = m) } },
+                        onEnd = { m -> viewModel.update { it.copy(endMinute = m) } },
+                        onToggleDay = { d ->
+                            viewModel.update { it.copy(days = if (d in it.days) it.days - d else it.days + d) }
+                        },
+                    )
+                }
+            }
+
+            // Action
+            SectionCard(Icons.Filled.Bolt, R.string.rule_action, R.string.rule_action_desc) {
+                Column(Modifier.selectableGroup(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    RuleAction.values().toList().chunked(2).forEach { row ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            row.forEach { a ->
+                                ActionOption(
+                                    action = a,
+                                    isSelected = f.action == a,
+                                    onClick = {
+                                        viewModel.update {
+                                            it.copy(
+                                                action = a,
+                                                level = if (a == RuleAction.PRIORITIZE) it.level ?: Level.HIGH else it.level,
+                                            )
+                                        }
+                                    },
+                                    modifier = Modifier.weight(1f).fillMaxHeight(),
+                                )
+                            }
+                        }
+                    }
+                }
+
+                AnimatedVisibility(visible = f.action == RuleAction.PRIORITIZE) {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        SubsectionHeader(R.string.rule_level, R.string.rule_level_desc)
+                        val levels = Level.values()
+                        SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+                            levels.forEachIndexed { i, l ->
+                                SegmentedButton(
+                                    selected = f.level == l,
+                                    onClick = { viewModel.update { it.copy(level = l) } },
+                                    shape = SegmentedButtonDefaults.itemShape(index = i, count = levels.size),
+                                    icon = {
+                                        val argb = levelColors[l]
+                                        if (argb != null) {
+                                            Box(Modifier.size(10.dp).background(Color(argb), CircleShape))
+                                        }
+                                    },
+                                    label = { Text(stringResource(levelLabel(l)), maxLines = 1) },
+                                )
+                            }
+                        }
+                        if (RuleFormError.LEVEL_REQUIRED in errors) {
+                            Text(
+                                stringResource(R.string.rule_error_level_required),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.error,
+                            )
+                        }
+                    }
+                }
+
+                AnimatedVisibility(visible = f.action == RuleAction.THROTTLE) {
+                    val throttleError = RuleFormError.THROTTLE_WINDOW_REQUIRED in errors
+                    OutlinedTextField(
+                        value = f.throttleMinutes,
+                        onValueChange = { v ->
+                            viewModel.update { it.copy(throttleMinutes = v.filter(Char::isDigit).take(6)) }
+                        },
+                        label = { Text(stringResource(R.string.rule_throttle_minutes)) },
+                        leadingIcon = { Icon(Icons.Filled.Timer, contentDescription = null) },
+                        suffix = { Text(stringResource(R.string.rule_minutes_suffix)) },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        isError = throttleError,
+                        supportingText = {
+                            Text(
+                                stringResource(
+                                    if (throttleError) R.string.rule_error_throttle_required else R.string.rule_throttle_desc
+                                )
+                            )
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+            }
+        }
+
+        if (appPicker) {
+            AppPickerSheet(
+                apps = apps,
+                appInfo = viewModel.appInfo,
+                selected = f.packages,
+                onToggle = { pkg ->
+                    viewModel.update { it.copy(packages = if (pkg in it.packages) it.packages - pkg else it.packages + pkg) }
+                },
+                onDismiss = { appPicker = false },
+            )
+        }
+    }
+}
+
+private fun errorText(show: Boolean, @StringRes res: Int): (@Composable () -> Unit)? =
+    if (show) ({ Text(stringResource(res)) }) else null
+
+@Composable
+private fun ErrorBanner(@StringRes message: Int) {
+    Card(
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.errorContainer,
+            contentColor = MaterialTheme.colorScheme.onErrorContainer,
+        ),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Row(
+            modifier = Modifier.padding(16.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(Icons.Filled.ErrorOutline, contentDescription = null)
+            Text(stringResource(message), style = MaterialTheme.typography.bodyMedium)
+        }
+    }
+}
+
+@Composable
+private fun SectionCard(
+    icon: ImageVector,
+    @StringRes title: Int,
+    @StringRes description: Int,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    Card(
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+        shape = MaterialTheme.shapes.extraLarge,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                Box(
+                    modifier = Modifier
+                        .size(40.dp)
+                        .background(MaterialTheme.colorScheme.primaryContainer, CircleShape),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        icon,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                        modifier = Modifier.size(22.dp),
+                    )
+                }
+                Column(Modifier.weight(1f)) {
+                    Text(stringResource(title), style = MaterialTheme.typography.titleMedium)
+                    Text(
+                        stringResource(description),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+            content()
+        }
+    }
+}
+
+@Composable
+private fun SubsectionHeader(@StringRes title: Int, @StringRes description: Int) {
+    Column(Modifier.padding(top = 8.dp)) {
+        Text(
+            stringResource(title),
+            style = MaterialTheme.typography.titleSmall,
+            color = MaterialTheme.colorScheme.primary,
+        )
+        Text(
+            stringResource(description),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
+@Composable
+private fun ToggleRow(
+    icon: ImageVector,
+    @StringRes title: Int,
+    @StringRes description: Int,
+    checked: Boolean,
+    onChange: (Boolean) -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(MaterialTheme.shapes.medium)
+            .toggleable(value = checked, role = Role.Switch, onValueChange = onChange)
+            .padding(vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(16.dp),
+    ) {
+        Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        Column(Modifier.weight(1f)) {
+            Text(stringResource(title), style = MaterialTheme.typography.bodyLarge)
+            Text(
+                stringResource(description),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        Switch(checked = checked, onCheckedChange = null)
+    }
+}
+
+@Composable
+private fun ConditionField(
+    @StringRes label: Int,
+    icon: ImageVector,
+    mode: MatchMode,
+    pattern: String,
+    invalid: Boolean,
+    onMode: (MatchMode) -> Unit,
+    onPattern: (String) -> Unit,
+) {
+    val regex = mode == MatchMode.REGEX
+    OutlinedTextField(
+        value = pattern,
+        onValueChange = onPattern,
+        label = { Text(stringResource(label)) },
+        leadingIcon = { Icon(icon, contentDescription = null) },
+        trailingIcon = {
+            FilterChip(
+                selected = regex,
+                onClick = { onMode(if (regex) MatchMode.CONTAINS else MatchMode.REGEX) },
+                label = { Text(stringResource(R.string.rule_mode_regex)) },
+                leadingIcon = if (regex) {
+                    { Icon(Icons.Filled.Code, contentDescription = null, modifier = Modifier.size(FilterChipDefaults.IconSize)) }
+                } else {
+                    null
+                },
+                modifier = Modifier.padding(end = 8.dp),
+            )
+        },
+        singleLine = true,
+        isError = invalid,
+        supportingText = when {
+            invalid -> ({ Text(stringResource(R.string.rule_error_invalid_regex)) })
+            regex -> ({ Text(stringResource(R.string.rule_cond_hint_regex)) })
+            else -> null
+        },
+        modifier = Modifier.fillMaxWidth(),
+    )
+}
+
+@Composable
+private fun ActionOption(
+    action: RuleAction,
+    isSelected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = if (isSelected) {
+        CardDefaults.outlinedCardColors(
+            containerColor = MaterialTheme.colorScheme.primaryContainer,
+            contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+        )
+    } else {
+        CardDefaults.outlinedCardColors()
+    }
+    val border = if (isSelected) {
+        BorderStroke(2.dp, MaterialTheme.colorScheme.primary)
+    } else {
+        BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+    }
+    OutlinedCard(
+        onClick = onClick,
+        colors = colors,
+        border = border,
+        shape = MaterialTheme.shapes.large,
+        modifier = modifier.semantics {
+            selected = isSelected
+            role = Role.RadioButton
+        },
+    ) {
+        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Icon(
+                actionIcon(action),
+                contentDescription = null,
+                tint = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Text(
+                stringResource(actionLabel(action)),
+                style = MaterialTheme.typography.titleSmall,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                stringResource(actionDescription(action)),
+                style = MaterialTheme.typography.bodySmall,
+                color = LocalContentColor.current.copy(alpha = 0.75f),
+            )
+        }
+    }
+}
+
+@Composable
+private fun TimeWindowEditor(
+    startMinute: Int,
+    endMinute: Int,
+    days: Set<DayOfWeek>,
+    onStart: (Int) -> Unit,
+    onEnd: (Int) -> Unit,
+    onToggleDay: (DayOfWeek) -> Unit,
+) {
+    var pickStart by remember { mutableStateOf(false) }
+    var pickEnd by remember { mutableStateOf(false) }
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            TimeTile(R.string.rule_time_from, startMinute, Modifier.weight(1f)) { pickStart = true }
+            Icon(
+                Icons.AutoMirrored.Filled.ArrowForward,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            TimeTile(R.string.rule_time_to, endMinute, Modifier.weight(1f)) { pickEnd = true }
+        }
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            DayOfWeek.values().forEach { d ->
+                FilterChip(
+                    selected = d in days,
+                    onClick = { onToggleDay(d) },
+                    label = { Text(d.getDisplayName(TextStyle.SHORT, Locale.getDefault())) },
+                )
+            }
+        }
+        Text(
+            stringResource(R.string.rule_days_hint),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+    if (pickStart) {
+        TimePickerDialog(startMinute, onConfirm = { onStart(it); pickStart = false }, onDismiss = { pickStart = false })
+    }
+    if (pickEnd) {
+        TimePickerDialog(endMinute, onConfirm = { onEnd(it); pickEnd = false }, onDismiss = { pickEnd = false })
+    }
+}
+
+@Composable
+private fun TimeTile(@StringRes label: Int, minute: Int, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    OutlinedCard(onClick = onClick, shape = MaterialTheme.shapes.large, modifier = modifier) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp)) {
+            Text(
+                stringResource(label),
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Text(formatMinute(minute), style = MaterialTheme.typography.headlineSmall)
+        }
+    }
+}
+
+@Composable
+private fun TimePickerDialog(initialMinute: Int, onConfirm: (Int) -> Unit, onDismiss: () -> Unit) {
+    val context = LocalContext.current
+    val state = rememberTimePickerState(
+        initialHour = initialMinute / 60,
+        initialMinute = initialMinute % 60,
+        is24Hour = DateFormat.is24HourFormat(context),
+    )
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        confirmButton = {
+            TextButton(onClick = { onConfirm(state.hour * 60 + state.minute) }) {
+                Text(stringResource(R.string.rule_time_ok))
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text(stringResource(R.string.rule_time_cancel)) }
+        },
+        text = { TimePicker(state = state) },
+    )
+}
+
+@Composable
+private fun AppAvatar(pkg: String, appInfo: AppInfoCache, modifier: Modifier = Modifier) {
+    if (pkg == SMS_PACKAGE_TOKEN) {
+        Icon(Icons.Filled.Sms, contentDescription = null, modifier = modifier)
+    } else {
+        AppIcon(pkg, appInfo, modifier)
+    }
+}
+
+@Composable
+private fun AppPickerSheet(
+    apps: List<AppEntry>?,
+    appInfo: AppInfoCache,
+    selected: Set<String>,
+    onToggle: (String) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    var query by remember { mutableStateOf("") }
+    val smsLabel = stringResource(R.string.rule_app_sms)
+    val entries = remember(apps, query, smsLabel) {
+        val all = listOf(AppEntry(SMS_PACKAGE_TOKEN, smsLabel)) + apps.orEmpty()
+        val q = query.trim()
+        if (q.isEmpty()) all else all.filter { it.label.contains(q, ignoreCase = true) || it.pkg.contains(q, ignoreCase = true) }
+    }
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
+        Column(Modifier.fillMaxHeight(0.9f).padding(horizontal = 16.dp)) {
+            OutlinedTextField(
+                value = query,
+                onValueChange = { query = it },
+                label = { Text(stringResource(R.string.rule_apps_search)) },
+                singleLine = true,
+                shape = MaterialTheme.shapes.large,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            if (apps == null) {
+                Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) { LoadingIndicator() }
+            }
+            LazyColumn(Modifier.weight(1f)) {
+                items(entries, key = { it.pkg }) { entry ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(MaterialTheme.shapes.medium)
+                            .clickable { onToggle(entry.pkg) }
+                            .padding(vertical = 8.dp, horizontal = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        AppAvatar(entry.pkg, appInfo, Modifier.size(32.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(entry.label, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            if (entry.pkg != SMS_PACKAGE_TOKEN) {
+                                Text(
+                                    entry.pkg,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        }
+                        Checkbox(checked = entry.pkg in selected, onCheckedChange = null)
+                    }
+                }
+            }
+            TextButton(onClick = onDismiss, modifier = Modifier.align(Alignment.End)) {
+                Text(stringResource(R.string.rule_apps_done))
+            }
+        }
+    }
+}
+
+/** Regex examples shown in the help dialog; patterns are code, so they are not translated. */
+private val regexHelpExamples = listOf(
+    "kargo|teslim|paket" to R.string.rule_help_regex_any,
+    "(?=.*kargo)(?=.*teslim)" to R.string.rule_help_regex_all,
+    "\\beft\\b" to R.string.rule_help_regex_word,
+    "hesap.{0,30}kilit" to R.string.rule_help_regex_gap,
+)
+
+@Composable
+private fun ConditionHelpDialog(onDismiss: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        icon = { Icon(Icons.AutoMirrored.Outlined.HelpOutline, contentDescription = null) },
+        title = { Text(stringResource(R.string.rule_help_title)) },
+        text = {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                HelpSection(R.string.rule_mode_contains, R.string.rule_help_contains)
+                HelpSection(R.string.rule_mode_regex, R.string.rule_help_regex)
+                regexHelpExamples.forEach { (pattern, description) ->
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(
+                            pattern,
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontFamily = FontFamily.Monospace,
+                            color = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier
+                                .clip(MaterialTheme.shapes.small)
+                                .background(MaterialTheme.colorScheme.surfaceContainerHighest)
+                                .padding(horizontal = 8.dp, vertical = 4.dp),
+                        )
+                        Text(
+                            stringResource(description),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+                Text(stringResource(R.string.rule_help_regex_case), style = MaterialTheme.typography.bodyMedium)
+                HorizontalDivider()
+                HelpSection(R.string.rule_help_combine_title, R.string.rule_help_combine)
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) { Text(stringResource(R.string.rule_help_close)) }
+        },
+    )
+}
+
+@Composable
+private fun HelpSection(@StringRes title: Int, @StringRes body: Int) {
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text(stringResource(title), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+        Text(stringResource(body), style = MaterialTheme.typography.bodyMedium)
+    }
+}

@@ -1,0 +1,138 @@
+package com.savsir.sieve.service
+
+import android.app.Notification
+import android.content.ComponentName
+import android.provider.Telephony
+import android.service.notification.NotificationListenerService
+import android.service.notification.StatusBarNotification
+import android.util.Log
+import com.savsir.sieve.SieveApp
+import com.savsir.sieve.core.model.Decision
+import com.savsir.sieve.core.model.NotificationSnapshot
+import com.savsir.sieve.data.AppContainer
+import com.savsir.sieve.notify.PriorityNotifier
+import com.savsir.sieve.notify.StackBook
+import com.savsir.sieve.notify.StackManager
+import java.util.Objects
+import kotlin.coroutines.cancellation.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
+
+/** Reads every posted notification and applies the rule engine's decision. */
+class SieveListenerService : NotificationListenerService(), DecisionActions {
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+
+    private lateinit var container: AppContainer
+    private lateinit var appInfo: AppInfoCache
+    private lateinit var priorityNotifier: PriorityNotifier
+    private lateinit var stackManager: StackManager
+    private lateinit var handler: NotificationHandler
+
+    @Volatile private var defaultSmsPackage: String? = null
+
+    override fun onCreate() {
+        super.onCreate()
+        container = (application as SieveApp).container
+        appInfo = AppInfoCache(packageManager)
+        priorityNotifier = PriorityNotifier(this, container.settings, appInfo)
+        priorityNotifier.start(scope)
+        stackManager = StackManager(this, StackBook({ System.currentTimeMillis() }), appInfo)
+        val filter = IncomingFilter(packageName) { System.currentTimeMillis() }
+        handler = NotificationHandler(container, this, filter)
+        defaultSmsPackage = readDefaultSmsPackage()
+        handler.start(scope)
+    }
+
+    override fun onDestroy() {
+        scope.cancel()
+        super.onDestroy()
+    }
+
+    override fun onListenerConnected() {
+        super.onListenerConnected()
+        defaultSmsPackage = readDefaultSmsPackage()
+        recordListenerStatus(true)
+    }
+
+    override fun onListenerDisconnected() {
+        super.onListenerDisconnected()
+        recordListenerStatus(false)
+        requestRebind(ComponentName(this, SieveListenerService::class.java))
+    }
+
+    /** Runs on the container's app scope so the write survives [onDestroy] cancelling [scope]. */
+    private fun recordListenerStatus(connected: Boolean) {
+        container.appScope.launch {
+            try {
+                container.settings.setListenerConnected(connected, System.currentTimeMillis())
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w(TAG, "Failed to record listener status: ${e.javaClass.simpleName}")
+            }
+        }
+    }
+
+    override fun onNotificationPosted(sbn: StatusBarNotification?) {
+        if (sbn == null) return
+        scope.launch {
+            try {
+                val notification = sbn.notification
+                val extras = notification.extras
+                val contentHash = Objects.hash(
+                    extras?.getCharSequence(Notification.EXTRA_TITLE)?.toString(),
+                    extras?.getCharSequence(Notification.EXTRA_TEXT)?.toString(),
+                    extras?.getCharSequence(Notification.EXTRA_BIG_TEXT)?.toString(),
+                )
+                val meta = IncomingMeta(
+                    key = sbn.key,
+                    packageName = sbn.packageName,
+                    isOngoing = sbn.isOngoing,
+                    isGroupSummary = (notification.flags and Notification.FLAG_GROUP_SUMMARY) != 0,
+                    postedAt = sbn.postTime,
+                    contentHash = contentHash,
+                )
+                // The filter runs on meta first; extraction and label lookup happen only if it passes.
+                handler.handle(meta, notification.contentIntent) {
+                    SnapshotExtractor.fromSbn(sbn, appInfo.label(sbn.packageName), defaultSmsPackage)
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                // Never log notification content; the package name is enough to investigate.
+                Log.e(TAG, "Failed to handle notification from ${sbn.packageName}: ${e.javaClass.simpleName}")
+            }
+        }
+    }
+
+    // DecisionActions
+
+    override fun cancel(key: String) {
+        try {
+            cancelNotification(key)
+        } catch (e: Exception) {
+            Log.w(TAG, "cancelNotification failed: ${e.javaClass.simpleName}")
+        }
+    }
+
+    override fun prioritize(n: NotificationSnapshot, d: Decision.Prioritize) {
+        priorityNotifier.show(n, d)
+    }
+
+    override fun stack(n: NotificationSnapshot) {
+        stackManager.add(n)
+    }
+
+    private fun readDefaultSmsPackage(): String? = try {
+        Telephony.Sms.getDefaultSmsPackage(this)
+    } catch (e: Exception) {
+        null
+    }
+
+    private companion object {
+        const val TAG = "SieveListener"
+    }
+}

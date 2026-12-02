@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Only the rules database and settings are backed up. Anything not included (history, feedback,
+     shared preferences) is left out automatically; lint rejects excludes outside an included path. -->
+<data-extraction-rules>
+    <cloud-backup>
+        <include domain="database" path="sieve_rules.db" />
+        <include domain="database" path="sieve_rules.db-wal" />
+        <include domain="database" path="sieve_rules.db-shm" />
+        <include domain="file" path="datastore/sieve_settings.preferences_pb" />
+    </cloud-backup>
+    <device-transfer>
+        <include domain="database" path="sieve_rules.db" />
+        <include domain="database" path="sieve_rules.db-wal" />
+        <include domain="database" path="sieve_rules.db-shm" />
+        <include domain="file" path="datastore/sieve_settings.preferences_pb" />
+    </device-transfer>
+</data-extraction-rules>

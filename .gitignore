@@ -1,0 +1,45 @@
+# Gradle / Kotlin
+.gradle/
+.kotlin/
+build/
+app/build/
+app/release/
+app/debug/
+
+# Native builds
+.externalNativeBuild/
+.cxx/
+
+# Local configuration and signing secrets
+local.properties
+keystore.properties
+*.jks
+*.keystore
+
+# Build outputs
+*.apk
+*.aab
+*.ap_
+*.dex
+output-metadata.json
+
+# Profiling and captures
+*.hprof
+captures/
+
+# Logs
+*.log
+
+# IDEs
+.idea/
+*.iml
+.vscode/
+.fleet/
+
+# Tooling
+.superpowers/
+.claude/settings.local.json
+
+# OS
+.DS_Store
+Thumbs.db

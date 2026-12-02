@@ -1,0 +1,172 @@
+package com.savsir.sieve.service
+
+import android.Manifest
+import android.app.NotificationManager
+import android.content.Context
+import android.os.Build
+import android.os.SystemClock
+import android.service.notification.StatusBarNotification
+import androidx.test.core.app.ApplicationProvider
+import androidx.test.platform.app.InstrumentationRegistry
+import com.savsir.sieve.core.model.Decision
+import com.savsir.sieve.core.model.DecisionKind
+import com.savsir.sieve.core.model.Level
+import com.savsir.sieve.core.model.NotificationSnapshot
+import com.savsir.sieve.core.model.Rule
+import com.savsir.sieve.core.model.RuleAction
+import com.savsir.sieve.core.presets.FinancePresets
+import com.savsir.sieve.data.AppContainer
+import com.savsir.sieve.notify.ChannelManager
+import com.savsir.sieve.notify.PriorityNotifier
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+
+/** End-to-end decision path on in-memory DBs with a real [PriorityNotifier]. */
+class PriorityFlowTest {
+    private lateinit var ctx: Context
+    private lateinit var container: AppContainer
+    private lateinit var actions: RecordingActions
+    private lateinit var handler: NotificationHandler
+    private var now = 1_000_000L
+
+    private class RecordingActions(private val notifier: PriorityNotifier) : DecisionActions {
+        val cancels = mutableListOf<String>()
+        val stacks = mutableListOf<NotificationSnapshot>()
+
+        override fun cancel(key: String) {
+            cancels += key
+        }
+
+        override fun prioritize(n: NotificationSnapshot, d: Decision.Prioritize) {
+            notifier.show(n, d)
+        }
+
+        override fun stack(n: NotificationSnapshot) {
+            stacks += n
+        }
+    }
+
+    @Before
+    fun setUp() {
+        ctx = ApplicationProvider.getApplicationContext()
+        if (Build.VERSION.SDK_INT >= 33) {
+            InstrumentationRegistry.getInstrumentation().uiAutomation
+                .grantRuntimePermission(ctx.packageName, Manifest.permission.POST_NOTIFICATIONS)
+        }
+        container = AppContainer(ctx, inMemory = true)
+        val notifier = PriorityNotifier(ctx, container.settings, AppInfoCache(ctx.packageManager))
+        actions = RecordingActions(notifier)
+        // Own package differs from the bank's so the filter does not treat it as our own.
+        val filter = IncomingFilter(ownPackage = "com.savsir.sieve.test.ownpkg") { now }
+        handler = NotificationHandler(container, actions, filter) { now }
+        runBlocking { ChannelManager(ctx, container.settings).ensureChannels() }
+    }
+
+    @After
+    fun tearDown() {
+        val nm = ctx.getSystemService(NotificationManager::class.java)
+        postedIds.forEach { nm.cancel(it) }
+    }
+
+    /** Ids of notifications this test may have posted; cancelled in [tearDown]. */
+    private val postedIds = mutableSetOf<Int>()
+
+    /** Polls until [predicate] holds or [timeoutMs] passes; returns our matching notifications. */
+    private fun awaitActive(
+        n: NotificationSnapshot,
+        timeoutMs: Long = 2000,
+        stepMs: Long = 50,
+        predicate: (List<StatusBarNotification>) -> Boolean,
+    ): List<StatusBarNotification> {
+        postedIds += n.key.hashCode()
+        val deadline = SystemClock.elapsedRealtime() + timeoutMs
+        var copies = activeCopies(n)
+        while (!predicate(copies) && SystemClock.elapsedRealtime() < deadline) {
+            Thread.sleep(stepMs)
+            copies = activeCopies(n)
+        }
+        return copies
+    }
+
+    private fun snapshot(key: String, pkg: String, text: String) = NotificationSnapshot(
+        key = key,
+        packageName = pkg,
+        appLabel = pkg,
+        title = "Bildirim",
+        text = text,
+        sender = null,
+        postedAt = now,
+        isSms = false,
+        isRedacted = false,
+    )
+
+    private fun meta(n: NotificationSnapshot) = IncomingMeta(
+        key = n.key,
+        packageName = n.packageName,
+        isOngoing = false,
+        isGroupSummary = false,
+        postedAt = n.postedAt,
+        contentHash = (n.title + n.text).hashCode(),
+    )
+
+    private fun activeCopies(n: NotificationSnapshot) = ctx.getSystemService(NotificationManager::class.java)
+        .activeNotifications
+        .filter { it.id == n.key.hashCode() }
+
+    @Test
+    fun bankCardSpendingBecomesSingleCriticalHighlight() = runBlocking {
+        container.rules.importRules(FinancePresets.rules)
+        val n = snapshot("0|com.garanti.cepsubesi|1|null|10", "com.garanti.cepsubesi", "KARTINIZDAN 1.250,00 TL HARCAMA")
+        val m = meta(n)
+
+        val decision = handler.handle(m, n, null)
+
+        assertTrue("expected Prioritize but was $decision", decision is Decision.Prioritize)
+        assertEquals(Level.CRITICAL, (decision as Decision.Prioritize).level)
+
+        val rows = container.history.observe(DecisionKind.PRIORITIZED, null).first()
+        assertEquals(1, rows.size)
+        assertEquals(Level.CRITICAL, rows[0].level)
+
+        val active = awaitActive(n) { it.isNotEmpty() }
+        assertEquals(1, active.size)
+        val channelId = active[0].notification.channelId
+        assertNotNull(channelId)
+        assertTrue("unexpected channel $channelId", channelId.startsWith("priority_critical_v"))
+
+        // Same key and content within 5 s is filtered as a duplicate.
+        now += 1_000
+        assertNull(handler.handle(m, n, null))
+        Thread.sleep(500)
+        assertEquals(1, activeCopies(n).size)
+    }
+
+    @Test
+    fun blockedDuplicateIsRecancelled() = runBlocking {
+        container.rules.upsert(
+            Rule(
+                name = "Noise",
+                packages = setOf("com.example.noise"),
+                action = RuleAction.BLOCK,
+            ),
+        )
+        val n = snapshot("0|com.example.noise|2|null|10", "com.example.noise", "Gurultu")
+        val m = meta(n)
+
+        val first = handler.handle(m, n, null)
+        assertTrue("expected Block but was $first", first is Decision.Block)
+        assertEquals(listOf(n.key), actions.cancels)
+
+        now += 1_000
+        assertNull(handler.handle(m, n, null))
+        assertEquals(listOf(n.key, n.key), actions.cancels)
+        assertEquals(2, actions.cancels.size)
+    }
+}
