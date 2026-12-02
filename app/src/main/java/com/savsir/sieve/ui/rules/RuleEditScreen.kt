@@ -6,9 +6,10 @@ import android.text.format.DateFormat
 import androidx.activity.compose.BackHandler
 import androidx.annotation.StringRes
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.foundation.BorderStroke
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -16,6 +17,7 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -25,15 +27,15 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.automirrored.filled.Notes
 import androidx.compose.material.icons.automirrored.outlined.HelpOutline
@@ -50,11 +52,14 @@ import androidx.compose.material.icons.filled.Payments
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Save
 import androidx.compose.material.icons.filled.Schedule
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Sms
 import androidx.compose.material.icons.filled.Timer
 import androidx.compose.material.icons.filled.Title
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
@@ -67,23 +72,24 @@ import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.InputChip
 import androidx.compose.material3.InputChipDefaults
+import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
-import androidx.compose.material3.Switch
+import androidx.compose.material3.SegmentedListItem
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TimePicker
-import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TimePickerDialog
+import androidx.compose.material3.ToggleButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
@@ -106,6 +112,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.coerceAtLeast
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.savsir.sieve.R
@@ -114,7 +121,14 @@ import com.savsir.sieve.core.model.MatchMode
 import com.savsir.sieve.core.model.RuleAction
 import com.savsir.sieve.core.model.SMS_PACKAGE_TOKEN
 import com.savsir.sieve.service.AppInfoCache
-import com.savsir.sieve.ui.history.AppIcon
+import com.savsir.sieve.ui.components.AppIcon
+import com.savsir.sieve.ui.components.ConnectedChoiceRow
+import com.savsir.sieve.ui.components.ShapedIcon
+import com.savsir.sieve.ui.components.SieveDetailBar
+import com.savsir.sieve.ui.components.SieveSwitch
+import com.savsir.sieve.ui.components.pageColor
+import com.savsir.sieve.ui.components.segmentColor
+import com.savsir.sieve.ui.components.segmentColors
 import java.time.DayOfWeek
 import java.time.format.TextStyle
 import java.util.Locale
@@ -198,24 +212,25 @@ fun RuleEditScreen(viewModel: RuleEditViewModel, onClose: () -> Unit) {
 
     Scaffold(
         topBar = {
-            TopAppBar(
-                title = { Text(stringResource(titleRes)) },
-                navigationIcon = {
-                    IconButton(onClick = requestClose) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.rule_back))
-                    }
-                },
+            SieveDetailBar(
+                title = stringResource(titleRes),
+                onBack = requestClose,
                 actions = {
-                    IconButton(onClick = { helpDialog = true }) {
+                    IconButton(onClick = { helpDialog = true }, shapes = IconButtonDefaults.shapes()) {
                         Icon(Icons.AutoMirrored.Outlined.HelpOutline, contentDescription = stringResource(R.string.rule_help))
                     }
                     if (f != null && f.id != 0L) {
-                        IconButton(onClick = { deleteDialog = true }, enabled = !saving) {
+                        IconButton(
+                            onClick = { deleteDialog = true },
+                            shapes = IconButtonDefaults.shapes(),
+                            enabled = !saving,
+                        ) {
                             Icon(Icons.Filled.Delete, contentDescription = stringResource(R.string.rules_delete))
                         }
                     }
                     FilledIconButton(
                         onClick = { viewModel.save(onClose) },
+                        shapes = IconButtonDefaults.shapes(),
                         enabled = f != null && !saving,
                         modifier = Modifier.padding(end = 8.dp),
                     ) {
@@ -224,6 +239,7 @@ fun RuleEditScreen(viewModel: RuleEditViewModel, onClose: () -> Unit) {
                 },
             )
         },
+        containerColor = pageColor,
     ) { padding ->
         if (f == null) {
             Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.Center) {
@@ -302,7 +318,7 @@ fun RuleEditScreen(viewModel: RuleEditViewModel, onClose: () -> Unit) {
                         }
                     }
                 }
-                FilledTonalButton(onClick = { appPicker = true }) {
+                FilledTonalButton(onClick = { appPicker = true }, shapes = ButtonDefaults.shapes()) {
                     Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(18.dp))
                     Text(stringResource(R.string.rule_apps_add), modifier = Modifier.padding(start = 8.dp))
                 }
@@ -402,23 +418,12 @@ fun RuleEditScreen(viewModel: RuleEditViewModel, onClose: () -> Unit) {
                 AnimatedVisibility(visible = f.action == RuleAction.PRIORITIZE) {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         SubsectionHeader(R.string.rule_level, R.string.rule_level_desc)
-                        val levels = Level.values()
-                        SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-                            levels.forEachIndexed { i, l ->
-                                SegmentedButton(
-                                    selected = f.level == l,
-                                    onClick = { viewModel.update { it.copy(level = l) } },
-                                    shape = SegmentedButtonDefaults.itemShape(index = i, count = levels.size),
-                                    icon = {
-                                        val argb = levelColors[l]
-                                        if (argb != null) {
-                                            Box(Modifier.size(10.dp).background(Color(argb), CircleShape))
-                                        }
-                                    },
-                                    label = { Text(stringResource(levelLabel(l)), maxLines = 1) },
-                                )
-                            }
-                        }
+                        ConnectedChoiceRow(
+                            options = Level.values().toList(),
+                            selected = f.level,
+                            onSelect = { l -> viewModel.update { it.copy(level = l) } },
+                            leading = { l -> levelColors[l]?.let { LevelDot(Color(it)) } },
+                        ) { l -> stringResource(levelLabel(l)) }
                         if (RuleFormError.LEVEL_REQUIRED in errors) {
                             Text(
                                 stringResource(R.string.rule_error_level_required),
@@ -500,27 +505,21 @@ private fun SectionCard(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     Card(
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+        colors = CardDefaults.cardColors(containerColor = segmentColor),
         shape = MaterialTheme.shapes.extraLarge,
         modifier = Modifier.fillMaxWidth(),
     ) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                Box(
-                    modifier = Modifier
-                        .size(40.dp)
-                        .background(MaterialTheme.colorScheme.primaryContainer, CircleShape),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        icon,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                        modifier = Modifier.size(22.dp),
-                    )
-                }
+                ShapedIcon(
+                    icon,
+                    polygon = MaterialShapes.Cookie9Sided,
+                    container = MaterialTheme.colorScheme.primaryContainer,
+                    content = MaterialTheme.colorScheme.onPrimaryContainer,
+                    size = 48.dp,
+                )
                 Column(Modifier.weight(1f)) {
-                    Text(stringResource(title), style = MaterialTheme.typography.titleMedium)
+                    Text(stringResource(title), style = MaterialTheme.typography.titleLargeEmphasized)
                     Text(
                         stringResource(description),
                         style = MaterialTheme.typography.bodySmall,
@@ -575,7 +574,7 @@ private fun ToggleRow(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
-        Switch(checked = checked, onCheckedChange = null)
+        SieveSwitch(checked = checked, onCheckedChange = null)
     }
 }
 
@@ -619,6 +618,7 @@ private fun ConditionField(
     )
 }
 
+/** Choice tile that fills with the primary color and rounds out when selected. */
 @Composable
 private fun ActionOption(
     action: RuleAction,
@@ -626,45 +626,45 @@ private fun ActionOption(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val colors = if (isSelected) {
-        CardDefaults.outlinedCardColors(
-            containerColor = MaterialTheme.colorScheme.primaryContainer,
-            contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-        )
-    } else {
-        CardDefaults.outlinedCardColors()
-    }
-    val border = if (isSelected) {
-        BorderStroke(2.dp, MaterialTheme.colorScheme.primary)
-    } else {
-        BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
-    }
-    OutlinedCard(
+    val scheme = MaterialTheme.colorScheme
+    val motion = MaterialTheme.motionScheme
+    val corner by animateDpAsState(
+        targetValue = if (isSelected) 28.dp else 12.dp,
+        animationSpec = motion.defaultSpatialSpec(),
+        label = "corner",
+    )
+    val container by animateColorAsState(
+        targetValue = if (isSelected) scheme.primary else scheme.surfaceContainer,
+        animationSpec = motion.defaultEffectsSpec(),
+        label = "container",
+    )
+    val content by animateColorAsState(
+        targetValue = if (isSelected) scheme.onPrimary else scheme.onSurface,
+        animationSpec = motion.defaultEffectsSpec(),
+        label = "content",
+    )
+    Surface(
         onClick = onClick,
-        colors = colors,
-        border = border,
-        shape = MaterialTheme.shapes.large,
+        shape = RoundedCornerShape(corner.coerceAtLeast(0.dp)),
+        color = container,
+        contentColor = content,
         modifier = modifier.semantics {
             selected = isSelected
             role = Role.RadioButton
         },
     ) {
-        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Icon(
-                actionIcon(action),
-                contentDescription = null,
-                tint = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Icon(actionIcon(action), contentDescription = null)
             Text(
                 stringResource(actionLabel(action)),
-                style = MaterialTheme.typography.titleSmall,
+                style = MaterialTheme.typography.titleSmallEmphasized,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
             Text(
                 stringResource(actionDescription(action)),
                 style = MaterialTheme.typography.bodySmall,
-                color = LocalContentColor.current.copy(alpha = 0.75f),
+                color = LocalContentColor.current.copy(alpha = 0.8f),
             )
         }
     }
@@ -697,11 +697,11 @@ private fun TimeWindowEditor(
         }
         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             DayOfWeek.values().forEach { d ->
-                FilterChip(
-                    selected = d in days,
-                    onClick = { onToggleDay(d) },
-                    label = { Text(d.getDisplayName(TextStyle.SHORT, Locale.getDefault())) },
-                )
+                ToggleButton(
+                    checked = d in days,
+                    onCheckedChange = { onToggleDay(d) },
+                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
+                ) { Text(d.getDisplayName(TextStyle.SHORT, Locale.getDefault())) }
             }
         }
         Text(
@@ -711,47 +711,27 @@ private fun TimeWindowEditor(
         )
     }
     if (pickStart) {
-        TimePickerDialog(startMinute, onConfirm = { onStart(it); pickStart = false }, onDismiss = { pickStart = false })
+        RuleTimePickerDialog(R.string.rule_time_from, startMinute, onConfirm = { onStart(it); pickStart = false }, onDismiss = { pickStart = false })
     }
     if (pickEnd) {
-        TimePickerDialog(endMinute, onConfirm = { onEnd(it); pickEnd = false }, onDismiss = { pickEnd = false })
+        RuleTimePickerDialog(R.string.rule_time_to, endMinute, onConfirm = { onEnd(it); pickEnd = false }, onDismiss = { pickEnd = false })
     }
 }
 
 @Composable
 private fun TimeTile(@StringRes label: Int, minute: Int, modifier: Modifier = Modifier, onClick: () -> Unit) {
-    OutlinedCard(onClick = onClick, shape = MaterialTheme.shapes.large, modifier = modifier) {
+    Surface(
+        onClick = onClick,
+        modifier = modifier,
+        shape = MaterialTheme.shapes.largeIncreased,
+        color = MaterialTheme.colorScheme.secondaryContainer,
+        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+    ) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp)) {
-            Text(
-                stringResource(label),
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Text(formatMinute(minute), style = MaterialTheme.typography.headlineSmall)
+            Text(stringResource(label), style = MaterialTheme.typography.labelMedium)
+            Text(formatMinute(minute), style = MaterialTheme.typography.headlineMediumEmphasized)
         }
     }
-}
-
-@Composable
-private fun TimePickerDialog(initialMinute: Int, onConfirm: (Int) -> Unit, onDismiss: () -> Unit) {
-    val context = LocalContext.current
-    val state = rememberTimePickerState(
-        initialHour = initialMinute / 60,
-        initialMinute = initialMinute % 60,
-        is24Hour = DateFormat.is24HourFormat(context),
-    )
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        confirmButton = {
-            TextButton(onClick = { onConfirm(state.hour * 60 + state.minute) }) {
-                Text(stringResource(R.string.rule_time_ok))
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) { Text(stringResource(R.string.rule_time_cancel)) }
-        },
-        text = { TimePicker(state = state) },
-    )
 }
 
 @Composable
@@ -785,42 +765,41 @@ private fun AppPickerSheet(
                 value = query,
                 onValueChange = { query = it },
                 label = { Text(stringResource(R.string.rule_apps_search)) },
+                leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
                 singleLine = true,
-                shape = MaterialTheme.shapes.large,
+                shape = CircleShape,
                 modifier = Modifier.fillMaxWidth(),
             )
             if (apps == null) {
                 Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) { LoadingIndicator() }
             }
-            LazyColumn(Modifier.weight(1f)) {
-                items(entries, key = { it.pkg }) { entry ->
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(MaterialTheme.shapes.medium)
-                            .clickable { onToggle(entry.pkg) }
-                            .padding(vertical = 8.dp, horizontal = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+            LazyColumn(
+                modifier = Modifier.weight(1f).padding(top = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap),
+            ) {
+                itemsIndexed(entries, key = { _, entry -> entry.pkg }) { i, entry ->
+                    SegmentedListItem(
+                        checked = entry.pkg in selected,
+                        onCheckedChange = { onToggle(entry.pkg) },
+                        shapes = ListItemDefaults.segmentedShapes(i, entries.size),
+                        colors = segmentColors(),
+                        leadingContent = { AppAvatar(entry.pkg, appInfo, Modifier.size(36.dp)) },
+                        trailingContent = { Checkbox(checked = entry.pkg in selected, onCheckedChange = null) },
+                        supportingContent = if (entry.pkg != SMS_PACKAGE_TOKEN) {
+                            { Text(entry.pkg, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                        } else {
+                            null
+                        },
                     ) {
-                        AppAvatar(entry.pkg, appInfo, Modifier.size(32.dp))
-                        Column(Modifier.weight(1f)) {
-                            Text(entry.label, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            if (entry.pkg != SMS_PACKAGE_TOKEN) {
-                                Text(
-                                    entry.pkg,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            }
-                        }
-                        Checkbox(checked = entry.pkg in selected, onCheckedChange = null)
+                        Text(entry.label, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }
             }
-            TextButton(onClick = onDismiss, modifier = Modifier.align(Alignment.End)) {
+            Button(
+                onClick = onDismiss,
+                shapes = ButtonDefaults.shapes(),
+                modifier = Modifier.align(Alignment.End).padding(vertical = 12.dp),
+            ) {
                 Text(stringResource(R.string.rule_apps_done))
             }
         }
@@ -884,4 +863,48 @@ private fun HelpSection(@StringRes title: Int, @StringRes body: Int) {
         Text(stringResource(title), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
         Text(stringResource(body), style = MaterialTheme.typography.bodyMedium)
     }
+}
+
+@Composable
+private fun RuleTimePickerDialog(
+    @StringRes title: Int,
+    initialMinute: Int,
+    onConfirm: (Int) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val context = LocalContext.current
+    val state = rememberTimePickerState(
+        initialHour = initialMinute / 60,
+        initialMinute = initialMinute % 60,
+        is24Hour = DateFormat.is24HourFormat(context),
+    )
+    TimePickerDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Text(
+                stringResource(title),
+                style = MaterialTheme.typography.labelLarge,
+                modifier = Modifier.padding(bottom = 20.dp),
+            )
+        },
+        confirmButton = {
+            TextButton(onClick = { onConfirm(state.hour * 60 + state.minute) }) {
+                Text(stringResource(R.string.rule_time_ok))
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text(stringResource(R.string.rule_time_cancel)) }
+        },
+    ) { TimePicker(state = state) }
+}
+
+/** Outlined, so the level color stays visible on both the checked and the unchecked button. */
+@Composable
+private fun LevelDot(color: Color) {
+    Box(
+        Modifier
+            .size(12.dp)
+            .background(color, CircleShape)
+            .border(1.5.dp, LocalContentColor.current, CircleShape),
+    )
 }

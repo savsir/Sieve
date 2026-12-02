@@ -39,6 +39,8 @@
     <string name="onboarding_status_pending">Bekliyor</string>
     <string name="onboarding_status_skipped">Atlandı</string>
     <string name="onboarding_skip">Atla</string>
+    <string name="onboarding_show_details">Ayrıntıları göster</string>
+    <string name="onboarding_hide_details">Ayrıntıları gizle</string>
     <string name="onboarding_finish">Bitir</string>
     <string name="onboarding_open_settings">Ayarları aç</string>
     <string name="onboarding_grant">İzin ver</string>

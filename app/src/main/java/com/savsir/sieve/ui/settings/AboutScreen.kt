@@ -1,29 +1,34 @@
-@file:OptIn(ExperimentalMaterial3Api::class)
+@file:OptIn(ExperimentalMaterial3ExpressiveApi::class)
 
 package com.savsir.sieve.ui.settings
 
 import android.content.pm.PackageManager
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.res.vectorResource
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.savsir.sieve.R
+import com.savsir.sieve.ui.components.SegmentCard
+import com.savsir.sieve.ui.components.ShapedIcon
+import com.savsir.sieve.ui.components.SieveDetailBar
+import com.savsir.sieve.ui.components.pageColor
 
 @Composable
 fun AboutScreen(onBack: () -> Unit) {
@@ -44,16 +49,8 @@ fun AboutScreen(onBack: () -> Unit) {
         }
     }
     Scaffold(
-        topBar = {
-            TopAppBar(
-                title = { Text(stringResource(R.string.settings_about_title)) },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.rule_back))
-                    }
-                },
-            )
-        },
+        topBar = { SieveDetailBar(title = stringResource(R.string.settings_about_title), onBack = onBack) },
+        containerColor = pageColor,
     ) { padding ->
         Column(
             modifier = Modifier
@@ -61,8 +58,17 @@ fun AboutScreen(onBack: () -> Unit) {
                 .padding(padding)
                 .verticalScroll(rememberScrollState())
                 .padding(16.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Text(stringResource(R.string.app_name), style = MaterialTheme.typography.headlineSmall)
+            ShapedIcon(
+                ImageVector.vectorResource(R.drawable.ic_stat_sieve),
+                polygon = MaterialShapes.Cookie9Sided,
+                container = MaterialTheme.colorScheme.primaryContainer,
+                content = MaterialTheme.colorScheme.onPrimaryContainer,
+                size = 112.dp,
+            )
+            Text(stringResource(R.string.app_name), style = MaterialTheme.typography.displaySmallEmphasized)
             Text(
                 stringResource(R.string.settings_about_version, version),
                 style = MaterialTheme.typography.bodyMedium,
@@ -71,9 +77,10 @@ fun AboutScreen(onBack: () -> Unit) {
             Text(
                 stringResource(R.string.settings_about_offline),
                 style = MaterialTheme.typography.bodyLarge,
+                textAlign = TextAlign.Center,
                 modifier = Modifier.padding(vertical = 16.dp),
             )
-            Text(notices, style = MaterialTheme.typography.bodySmall)
+            SegmentCard { Text(notices, style = MaterialTheme.typography.bodySmall) }
         }
     }
 }

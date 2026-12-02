@@ -2,27 +2,28 @@
 
 package com.savsir.sieve.ui.settings
 
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.SearchOff
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.ListItem
+import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.LoadingIndicator
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Switch
+import androidx.compose.material3.SegmentedListItem
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
@@ -32,61 +33,61 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.savsir.sieve.R
-import com.savsir.sieve.ui.history.AppIcon
+import com.savsir.sieve.ui.components.AppIcon
+import com.savsir.sieve.ui.components.EmptyState
+import com.savsir.sieve.ui.components.SieveDetailBar
+import com.savsir.sieve.ui.components.SieveSwitch
+import com.savsir.sieve.ui.components.pageColor
+import com.savsir.sieve.ui.components.segmentColors
 
 @Composable
 fun UnmonitoredAppsScreen(viewModel: UnmonitoredAppsViewModel, onBack: () -> Unit) {
     val ui by viewModel.state.collectAsStateWithLifecycle()
     Scaffold(
         topBar = {
-            TopAppBar(
-                title = { Text(stringResource(R.string.settings_unmonitored_title)) },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.rule_back))
-                    }
-                },
-            )
+            SieveDetailBar(title = stringResource(R.string.settings_unmonitored_title), onBack = onBack)
         },
+        containerColor = pageColor,
     ) { padding ->
         Box(Modifier.fillMaxSize().padding(padding)) {
             if (!ui.loaded) {
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { LoadingIndicator() }
             } else {
-                LazyColumn(Modifier.fillMaxSize()) {
+                LazyColumn(
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 24.dp),
+                    verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap),
+                ) {
                     item(key = "search") {
                         OutlinedTextField(
                             value = ui.query,
                             onValueChange = viewModel::setQuery,
                             label = { Text(stringResource(R.string.settings_unmonitored_search)) },
+                            leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
                             singleLine = true,
-                            modifier = Modifier.fillMaxWidth().padding(16.dp),
+                            shape = CircleShape,
+                            modifier = Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 16.dp),
                         )
                     }
                     if (ui.items.isEmpty()) {
                         item(key = "empty") {
-                            Text(
-                                stringResource(R.string.settings_unmonitored_empty),
-                                style = MaterialTheme.typography.bodyLarge,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 24.dp),
-                            )
+                            EmptyState(Icons.Filled.SearchOff, stringResource(R.string.settings_unmonitored_empty))
                         }
                     }
-                    items(ui.items, key = { it.pkg }) { entry ->
-                        ListItem(
-                            leadingContent = {
-                                AppIcon(entry.pkg, viewModel.appInfo, Modifier.size(40.dp))
-                            },
-                            headlineContent = { Text(entry.label, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                    itemsIndexed(ui.items, key = { _, entry -> entry.pkg }) { i, entry ->
+                        val unmonitored = entry.pkg in ui.unmonitored
+                        SegmentedListItem(
+                            checked = unmonitored,
+                            onCheckedChange = { viewModel.setUnmonitored(entry.pkg, it) },
+                            shapes = ListItemDefaults.segmentedShapes(i, ui.items.size),
+                            modifier = Modifier.animateItem(),
+                            colors = segmentColors(),
+                            leadingContent = { AppIcon(entry.pkg, viewModel.appInfo, Modifier.size(40.dp)) },
+                            trailingContent = { SieveSwitch(checked = unmonitored, onCheckedChange = null) },
                             supportingContent = { Text(entry.pkg, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                            trailingContent = {
-                                Switch(
-                                    checked = entry.pkg in ui.unmonitored,
-                                    onCheckedChange = { viewModel.setUnmonitored(entry.pkg, it) },
-                                )
-                            },
-                        )
+                        ) {
+                            Text(entry.label, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
                     }
                 }
             }

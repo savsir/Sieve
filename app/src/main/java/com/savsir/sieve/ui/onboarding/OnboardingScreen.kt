@@ -14,6 +14,8 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.StringRes
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -24,42 +26,56 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Checkbox
-import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LargeTopAppBar
+import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.LoadingIndicator
+import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.savsir.sieve.R
 import com.savsir.sieve.service.SieveListenerService
+import com.savsir.sieve.ui.components.SieveTopBar
+import com.savsir.sieve.ui.components.pageColor
+import com.savsir.sieve.ui.components.segmentColor
 
 private enum class StepStatus { DONE, PENDING, SKIPPED }
 
@@ -72,11 +88,9 @@ fun OnboardingScreen(viewModel: OnboardingViewModel, onFinished: () -> Unit) {
     Scaffold(
         modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
         topBar = {
-            LargeTopAppBar(
-                title = { Text(stringResource(R.string.onboarding_title)) },
-                scrollBehavior = scrollBehavior,
-            )
+            SieveTopBar(title = stringResource(R.string.onboarding_title), scrollBehavior = scrollBehavior)
         },
+        containerColor = pageColor,
     ) { padding ->
         val permissions = state.permissions
         if (permissions == null) {
@@ -86,6 +100,12 @@ fun OnboardingScreen(viewModel: OnboardingViewModel, onFinished: () -> Unit) {
             return@Scaffold
         }
         val steps = applicableSteps(permissions)
+        val handled = steps.count { isDone(it, permissions, state.presetsInstalled) || it in state.skipped }
+        val progress by animateFloatAsState(
+            targetValue = if (steps.isEmpty()) 1f else handled.toFloat() / steps.size,
+            animationSpec = MaterialTheme.motionScheme.slowEffectsSpec(),
+            label = "progress",
+        )
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(
@@ -101,8 +121,12 @@ fun OnboardingScreen(viewModel: OnboardingViewModel, onFinished: () -> Unit) {
                     stringResource(R.string.onboarding_intro),
                     style = MaterialTheme.typography.bodyLarge,
                 )
+                LinearWavyProgressIndicator(
+                    progress = { progress },
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 16.dp),
+                )
             }
-            items(steps, key = { it.name }) { step ->
+            itemsIndexed(steps, key = { _, step -> step.name }) { i, step ->
                 val done = isDone(step, permissions, state.presetsInstalled)
                 val status = when {
                     done -> StepStatus.DONE
@@ -110,6 +134,8 @@ fun OnboardingScreen(viewModel: OnboardingViewModel, onFinished: () -> Unit) {
                     else -> StepStatus.PENDING
                 }
                 StepCard(
+                    number = i + 1,
+                    modifier = Modifier.animateItem(),
                     title = stringResource(stepTitle(step)),
                     status = status,
                     skippable = step != OnboardingStep.LISTENER_ACCESS && !done,
@@ -122,10 +148,15 @@ fun OnboardingScreen(viewModel: OnboardingViewModel, onFinished: () -> Unit) {
                 val listenerOk = permissions.listenerGranted
                 Button(
                     onClick = { viewModel.finish(onFinished) },
+                    shapes = ButtonDefaults.shapesFor(ButtonDefaults.MediumContainerHeight),
                     enabled = listenerOk,
-                    modifier = Modifier.fillMaxWidth(),
+                    contentPadding = ButtonDefaults.contentPaddingFor(ButtonDefaults.MediumContainerHeight),
+                    modifier = Modifier.fillMaxWidth().heightIn(min = ButtonDefaults.MediumContainerHeight),
                 ) {
-                    Text(stringResource(R.string.onboarding_finish))
+                    Text(
+                        stringResource(R.string.onboarding_finish),
+                        style = ButtonDefaults.textStyleFor(ButtonDefaults.MediumContainerHeight),
+                    )
                 }
                 if (!listenerOk) {
                     Text(
@@ -150,24 +181,68 @@ private fun stepTitle(step: OnboardingStep): Int = when (step) {
     OnboardingStep.PRESETS -> R.string.onboarding_step_presets_title
 }
 
+/** A step that still needs the user stays open and prominent; a handled one folds down to its header. */
 @Composable
 private fun StepCard(
+    number: Int,
     title: String,
     status: StepStatus,
     skippable: Boolean,
     onSkip: () -> Unit,
+    modifier: Modifier = Modifier,
     content: @Composable () -> Unit,
 ) {
-    ElevatedCard(modifier = Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(title, style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
+    val pending = status == StepStatus.PENDING
+    var expanded by rememberSaveable(status) { mutableStateOf(pending) }
+    val toggleLabel = stringResource(
+        if (expanded) R.string.onboarding_hide_details else R.string.onboarding_show_details,
+    )
+    val container by animateColorAsState(
+        targetValue = if (pending) segmentColor else MaterialTheme.colorScheme.surfaceContainerHigh,
+        animationSpec = MaterialTheme.motionScheme.defaultEffectsSpec(),
+        label = "step",
+    )
+    Surface(
+        modifier = modifier.fillMaxWidth(),
+        shape = if (pending) MaterialTheme.shapes.extraLargeIncreased else MaterialTheme.shapes.extraLarge,
+        color = container,
+        contentColor = MaterialTheme.colorScheme.onSurface,
+    ) {
+        Column {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .then(if (pending) Modifier else Modifier.clickable(onClickLabel = toggleLabel) { expanded = !expanded })
+                    .padding(horizontal = 20.dp, vertical = if (pending) 20.dp else 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                StepNumber(number, status)
+                Text(
+                    title,
+                    style = if (pending) {
+                        MaterialTheme.typography.titleLargeEmphasized
+                    } else {
+                        MaterialTheme.typography.titleMedium
+                    },
+                    modifier = Modifier.weight(1f),
+                )
                 StatusBadge(status)
+                if (!pending) {
+                    Icon(if (expanded) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore, contentDescription = null)
+                }
             }
-            content()
-            if (skippable && status != StepStatus.SKIPPED) {
-                TextButton(onClick = onSkip) {
-                    Text(stringResource(R.string.onboarding_skip))
+            AnimatedVisibility(visible = expanded) {
+                Column(
+                    Modifier.padding(start = 20.dp, end = 20.dp, bottom = 20.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    content()
+                    if (skippable && status != StepStatus.SKIPPED) {
+                        TextButton(onClick = onSkip, shapes = ButtonDefaults.shapes()) {
+                            Text(stringResource(R.string.onboarding_skip))
+                        }
+                    }
                 }
             }
         }
@@ -193,13 +268,12 @@ private fun StatusBadge(status: StepStatus) {
             MaterialTheme.colorScheme.onSecondaryContainer,
         )
     }
-    Surface(color = container, contentColor = onContainer, shape = MaterialTheme.shapes.small) {
+    Surface(color = container, contentColor = onContainer, shape = CircleShape) {
         Row(
             modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-            if (status == StepStatus.DONE) Icon(Icons.Filled.Check, contentDescription = null)
             Text(stringResource(label), style = MaterialTheme.typography.labelMedium)
         }
     }
@@ -211,7 +285,7 @@ private fun StepBody(step: OnboardingStep, state: OnboardingUiState, vm: Onboard
     when (step) {
         OnboardingStep.RESTRICTED_SETTINGS -> {
             Text(stringResource(R.string.onboarding_step_restricted_body), style = MaterialTheme.typography.bodyMedium)
-            Button(onClick = { startSafely(context, appDetailsIntent(context), generalSettingsIntent()) }) {
+            Button(onClick = { startSafely(context, appDetailsIntent(context), generalSettingsIntent()) }, shapes = ButtonDefaults.shapes()) {
                 Text(stringResource(R.string.onboarding_open_settings))
             }
         }
@@ -222,7 +296,7 @@ private fun StepBody(step: OnboardingStep, state: OnboardingUiState, vm: Onboard
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.primary,
             )
-            Button(onClick = { startSafely(context, listenerIntent(context), appDetailsIntent(context), generalSettingsIntent()) }) {
+            Button(onClick = { startSafely(context, listenerIntent(context), appDetailsIntent(context), generalSettingsIntent()) }, shapes = ButtonDefaults.shapes()) {
                 Text(stringResource(R.string.onboarding_open_settings))
             }
         }
@@ -232,7 +306,7 @@ private fun StepBody(step: OnboardingStep, state: OnboardingUiState, vm: Onboard
                 if (!granted) startSafely(context, appNotificationSettingsIntent(context), appDetailsIntent(context), generalSettingsIntent())
             }
             Text(stringResource(R.string.onboarding_step_post_body), style = MaterialTheme.typography.bodyMedium)
-            Button(onClick = { launcher.launch(Manifest.permission.POST_NOTIFICATIONS) }) {
+            Button(onClick = { launcher.launch(Manifest.permission.POST_NOTIFICATIONS) }, shapes = ButtonDefaults.shapes()) {
                 Text(stringResource(R.string.onboarding_grant))
             }
         }
@@ -247,6 +321,7 @@ private fun StepBody(step: OnboardingStep, state: OnboardingUiState, vm: Onboard
                         generalSettingsIntent(),
                     )
                 },
+                shapes = ButtonDefaults.shapes(),
             ) { Text(stringResource(R.string.onboarding_open_settings)) }
         }
         OnboardingStep.BATTERY -> {
@@ -263,8 +338,9 @@ private fun StepBody(step: OnboardingStep, state: OnboardingUiState, vm: Onboard
                             generalSettingsIntent(),
                         )
                     },
+                    shapes = ButtonDefaults.shapes(),
                 ) { Text(stringResource(R.string.onboarding_grant)) }
-                FilledTonalButton(onClick = { hintsOpen = !hintsOpen }) {
+                FilledTonalButton(onClick = { hintsOpen = !hintsOpen }, shapes = ButtonDefaults.shapes()) {
                     Text(stringResource(R.string.onboarding_battery_oem_toggle))
                 }
             }
@@ -307,7 +383,11 @@ private fun PresetsBody(state: OnboardingUiState, vm: OnboardingViewModel) {
             color = MaterialTheme.colorScheme.error,
         )
     }
-    Button(onClick = { vm.installPresets() }, enabled = !state.presetsInstalled && state.selected.isNotEmpty()) {
+    Button(
+        onClick = { vm.installPresets() },
+        shapes = ButtonDefaults.shapes(),
+        enabled = !state.presetsInstalled && state.selected.isNotEmpty(),
+    ) {
         Text(stringResource(if (state.presetsInstalled) R.string.onboarding_presets_installed else R.string.onboarding_presets_install))
     }
 }
@@ -318,12 +398,22 @@ private fun PresetSection(@StringRes title: Int, items: List<PresetItem>, state:
     Text(stringResource(title), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
     items.forEach { item ->
         Row(
-            modifier = Modifier.fillMaxWidth().clickable(enabled = !state.presetsInstalled) { vm.togglePreset(item.key) },
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(MaterialTheme.shapes.medium)
+                .toggleable(
+                    value = item.key in state.selected,
+                    enabled = !state.presetsInstalled,
+                    role = Role.Checkbox,
+                    onValueChange = { vm.togglePreset(item.key) },
+                )
+                .padding(vertical = 12.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Checkbox(
                 checked = item.key in state.selected,
-                onCheckedChange = { vm.togglePreset(item.key) },
+                onCheckedChange = null,
                 enabled = !state.presetsInstalled,
             )
             Text(item.rule.name, style = MaterialTheme.typography.bodyMedium)
@@ -357,6 +447,27 @@ internal fun startSafely(context: Context, vararg intents: Intent) {
             return
         } catch (e: ActivityNotFoundException) {
             // try the next fallback
+        }
+    }
+}
+
+/** Step number, replaced by a check mark once done. */
+@Composable
+private fun StepNumber(number: Int, status: StepStatus) {
+    val scheme = MaterialTheme.colorScheme
+    val pending = status == StepStatus.PENDING
+    Surface(
+        modifier = Modifier.size(if (pending) 48.dp else 36.dp),
+        shape = if (status == StepStatus.DONE) MaterialShapes.Cookie9Sided.toShape() else MaterialShapes.Cookie4Sided.toShape(),
+        color = if (status == StepStatus.SKIPPED) scheme.secondaryContainer else scheme.primary,
+        contentColor = if (status == StepStatus.SKIPPED) scheme.onSecondaryContainer else scheme.onPrimary,
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            if (status == StepStatus.DONE) {
+                Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(20.dp))
+            } else {
+                Text(number.toString(), style = MaterialTheme.typography.titleMediumEmphasized)
+            }
         }
     }
 }

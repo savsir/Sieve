@@ -1,4 +1,4 @@
-@file:OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
+@file:OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class, ExperimentalLayoutApi::class)
 
 package com.savsir.sieve.ui.settings
 
@@ -8,58 +8,69 @@ import android.provider.Settings as AndroidSettings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.StringRes
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.Check
-import androidx.compose.material3.Button
-import androidx.compose.material3.Card
+import androidx.compose.material.icons.filled.FileDownload
+import androidx.compose.material.icons.filled.FileUpload
+import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.NotificationsOff
+import androidx.compose.material.icons.filled.RestartAlt
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LargeTopAppBar
-import androidx.compose.material3.ListItem
+import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.LoadingIndicator
+import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.SegmentedListItem
 import androidx.compose.material3.SnackbarHost
-import androidx.compose.material3.Switch
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -69,6 +80,17 @@ import com.savsir.sieve.core.model.LevelColors
 import com.savsir.sieve.service.GrantResult
 import com.savsir.sieve.service.SensitiveAccessStatus
 import com.savsir.sieve.service.ShizukuState
+import com.savsir.sieve.ui.components.ConnectedChoiceRow
+import com.savsir.sieve.ui.components.SectionHeader
+import com.savsir.sieve.ui.components.SegmentCard
+import com.savsir.sieve.ui.components.ShapedIcon
+import com.savsir.sieve.ui.components.SieveSwitch
+import com.savsir.sieve.ui.components.SieveTopBar
+import com.savsir.sieve.ui.components.contentColorOn
+import com.savsir.sieve.ui.components.pageColor
+import com.savsir.sieve.ui.components.segmentColor
+import com.savsir.sieve.ui.components.segmentColors
+import com.savsir.sieve.ui.components.segmentShape
 import com.savsir.sieve.ui.onboarding.appNotificationSettingsIntent
 import com.savsir.sieve.ui.onboarding.startSafely
 import java.time.LocalDate
@@ -147,11 +169,9 @@ fun SettingsScreen(
     Scaffold(
         modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
         topBar = {
-            LargeTopAppBar(
-                title = { Text(stringResource(R.string.nav_settings)) },
-                scrollBehavior = scrollBehavior,
-            )
+            SieveTopBar(title = stringResource(R.string.nav_settings), scrollBehavior = scrollBehavior)
         },
+        containerColor = pageColor,
         snackbarHost = { SnackbarHost(snackbarHost) },
     ) { padding ->
         val s = settings
@@ -167,50 +187,40 @@ fun SettingsScreen(
                 .padding(padding)
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 16.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
+            verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap),
         ) {
-            // Level colors
-            SectionCard(R.string.settings_colors_title) {
-                Level.entries.reversed().forEach { level ->
-                    val selected = s.levelColors[level] ?: LevelColors.DEFAULT.getValue(level)
-                    Text(stringResource(levelLabel(level)), style = MaterialTheme.typography.labelLarge)
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        LEVEL_COLOR_PALETTE.forEach { color ->
-                            Swatch(
-                                color = color,
-                                name = stringResource(colorName(color)),
-                                selected = color == selected,
-                                onClick = { viewModel.setLevelColor(level, color) },
-                            )
-                        }
-                    }
-                }
-                TextButton(onClick = viewModel::resetColors) {
-                    Text(stringResource(R.string.settings_colors_reset))
-                }
+            SectionHeader(stringResource(R.string.settings_colors_title))
+            val levels = Level.entries.reversed()
+            levels.forEachIndexed { i, level ->
+                LevelColorCard(
+                    level = level,
+                    selected = s.levelColors[level] ?: LevelColors.DEFAULT.getValue(level),
+                    shape = segmentShape(i, levels.size),
+                    onSelect = { color -> viewModel.setLevelColor(level, color) },
+                )
+            }
+            TextButton(onClick = viewModel::resetColors, shapes = ButtonDefaults.shapes()) {
+                Text(stringResource(R.string.settings_colors_reset))
             }
 
-            // Per-level channel settings
-            SectionCard(R.string.settings_channels_title) {
-                Text(
-                    stringResource(R.string.settings_channels_body),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+            SectionHeader(stringResource(R.string.settings_channels_title))
+            SectionBody(R.string.settings_channels_body)
+            levels.forEachIndexed { i, level ->
+                LinkItem(
+                    icon = Icons.AutoMirrored.Filled.VolumeUp,
+                    title = stringResource(R.string.settings_channel_open, stringResource(levelLabel(level))),
+                    index = i,
+                    count = levels.size,
+                    onClick = {
+                        viewModel.resolveChannelId(level) { id ->
+                            startSafely(
+                                context,
+                                channelSettingsIntent(context, id),
+                                appNotificationSettingsIntent(context),
+                            )
+                        }
+                    },
                 )
-                Level.entries.reversed().forEach { level ->
-                    OutlinedButton(
-                        onClick = {
-                            viewModel.resolveChannelId(level) { id ->
-                                startSafely(
-                                    context,
-                                    channelSettingsIntent(context, id),
-                                    appNotificationSettingsIntent(context),
-                                )
-                            }
-                        },
-                        modifier = Modifier.fillMaxWidth(),
-                    ) { Text(stringResource(R.string.settings_channel_open, stringResource(levelLabel(level)))) }
-                }
             }
 
             if (sensitiveAccess.needed) {
@@ -222,54 +232,57 @@ fun SettingsScreen(
                 )
             }
 
-            // Retention
-            SectionCard(R.string.settings_retention_title) {
-                SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-                    RETENTION_OPTIONS.forEachIndexed { i, days ->
-                        SegmentedButton(
-                            selected = s.historyRetentionDays == days,
-                            onClick = { viewModel.setRetention(days) },
-                            shape = SegmentedButtonDefaults.itemShape(index = i, count = RETENTION_OPTIONS.size),
-                            label = { Text(days.toString(), maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                        )
-                    }
-                }
-            }
+            SectionHeader(stringResource(R.string.settings_retention_title))
+            ConnectedChoiceRow(
+                options = RETENTION_OPTIONS,
+                selected = s.historyRetentionDays,
+                onSelect = viewModel::setRetention,
+            ) { days -> days.toString() }
 
-            // Export / import
-            SectionCard(R.string.settings_rules_title) {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton(
-                        onClick = {
-                            val date = LocalDate.now().format(DateTimeFormatter.BASIC_ISO_DATE)
-                            exportLauncher.launch("sieve-rules-$date.json")
-                        },
-                    ) { Text(stringResource(R.string.settings_export)) }
-                    OutlinedButton(
-                        onClick = { importLauncher.launch(arrayOf("application/json", "text/plain", "*/*")) },
-                    ) { Text(stringResource(R.string.settings_import)) }
-                }
-            }
+            SectionHeader(stringResource(R.string.settings_rules_title))
+            LinkItem(
+                icon = Icons.Filled.FileUpload,
+                title = stringResource(R.string.settings_export),
+                index = 0,
+                count = 2,
+                onClick = {
+                    val date = LocalDate.now().format(DateTimeFormatter.BASIC_ISO_DATE)
+                    exportLauncher.launch("sieve-rules-$date.json")
+                },
+            )
+            LinkItem(
+                icon = Icons.Filled.FileDownload,
+                title = stringResource(R.string.settings_import),
+                index = 1,
+                count = 2,
+                onClick = { importLauncher.launch(arrayOf("application/json", "text/plain", "*/*")) },
+            )
 
-            // Navigation entries
-            Card(Modifier.fillMaxWidth()) {
-                ListItem(
-                    headlineContent = { Text(stringResource(R.string.settings_unmonitored_title)) },
-                    supportingContent = { Text(stringResource(R.string.settings_unmonitored_body)) },
-                    modifier = Modifier.clickable(onClick = onOpenUnmonitored),
-                )
-                HorizontalDivider()
-                ListItem(
-                    headlineContent = { Text(stringResource(R.string.settings_onboarding_title)) },
-                    supportingContent = { Text(stringResource(R.string.settings_onboarding_body)) },
-                    modifier = Modifier.clickable(onClick = onRerunOnboarding),
-                )
-                HorizontalDivider()
-                ListItem(
-                    headlineContent = { Text(stringResource(R.string.settings_about_title)) },
-                    modifier = Modifier.clickable(onClick = onOpenAbout),
-                )
-            }
+            Spacer(Modifier.height(20.dp))
+            LinkItem(
+                icon = Icons.Filled.NotificationsOff,
+                title = stringResource(R.string.settings_unmonitored_title),
+                body = stringResource(R.string.settings_unmonitored_body),
+                index = 0,
+                count = 3,
+                onClick = onOpenUnmonitored,
+            )
+            LinkItem(
+                icon = Icons.Filled.RestartAlt,
+                title = stringResource(R.string.settings_onboarding_title),
+                body = stringResource(R.string.settings_onboarding_body),
+                index = 1,
+                count = 3,
+                onClick = onRerunOnboarding,
+            )
+            LinkItem(
+                icon = Icons.Filled.Info,
+                title = stringResource(R.string.settings_about_title),
+                index = 2,
+                count = 3,
+                onClick = onOpenAbout,
+            )
+            Spacer(Modifier.height(16.dp))
         }
     }
 }
@@ -290,18 +303,15 @@ private fun SensitiveAccessCard(
     onAutoGrantChange: (Boolean) -> Unit,
     onGrant: () -> Unit,
 ) {
-    SectionCard(R.string.settings_sensitive_title) {
-        Text(
-            stringResource(R.string.settings_sensitive_body),
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
+    SectionHeader(stringResource(R.string.settings_sensitive_title))
+    SectionBody(R.string.settings_sensitive_body)
+    SegmentCard {
         Text(
             stringResource(
                 if (status.granted) R.string.settings_sensitive_status_granted
                 else R.string.settings_sensitive_status_hidden,
             ),
-            style = MaterialTheme.typography.labelLarge,
+            style = MaterialTheme.typography.titleSmallEmphasized,
             color = if (status.granted) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
         )
         Row(
@@ -325,41 +335,105 @@ private fun SensitiveAccessCard(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            Switch(checked = autoGrant, onCheckedChange = null)
+            SieveSwitch(checked = autoGrant, onCheckedChange = null)
         }
         if (!status.granted && status.shizuku != ShizukuState.NOT_RUNNING) {
-            OutlinedButton(onClick = onGrant, modifier = Modifier.fillMaxWidth()) {
+            FilledTonalButton(onClick = onGrant, shapes = ButtonDefaults.shapes(), modifier = Modifier.fillMaxWidth()) {
                 Text(stringResource(R.string.settings_sensitive_grant_now))
             }
         }
     }
 }
 
-@Composable
-private fun SectionCard(@StringRes title: Int, content: @Composable () -> Unit) {
-    Card(Modifier.fillMaxWidth()) {
-        Column(
-            modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            Text(stringResource(title), style = MaterialTheme.typography.titleMedium)
-            content()
-        }
-    }
-}
-
+/** 48 dp touch target around a color dot that grows into a cookie shape when selected. */
 @Composable
 private fun Swatch(color: Int, name: String, selected: Boolean, onClick: () -> Unit) {
+    val dotSize by animateDpAsState(
+        targetValue = if (selected) 42.dp else 32.dp,
+        animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
+        label = "swatch",
+    )
     Box(
         modifier = Modifier
-            .size(34.dp)
-            .background(Color(color), CircleShape)
+            .size(48.dp)
+            .clip(CircleShape)
             .selectable(selected = selected, role = Role.RadioButton, onClick = onClick)
             .semantics { contentDescription = name },
         contentAlignment = Alignment.Center,
     ) {
-        if (selected) {
-            Icon(Icons.Filled.Check, contentDescription = null, tint = Color.White, modifier = Modifier.size(20.dp))
+        Box(
+            modifier = Modifier
+                .size(dotSize)
+                .background(Color(color), if (selected) MaterialShapes.Cookie9Sided.toShape() else CircleShape),
+            contentAlignment = Alignment.Center,
+        ) {
+            if (selected) {
+                Icon(
+                    Icons.Filled.Check,
+                    contentDescription = null,
+                    tint = contentColorOn(Color(color)),
+                    modifier = Modifier.size(20.dp),
+                )
+            }
         }
     }
 }
+
+/** Explanation between a section header and its items. */
+@Composable
+private fun SectionBody(@StringRes text: Int) {
+    Text(
+        stringResource(text),
+        style = MaterialTheme.typography.bodyMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(start = 4.dp, end = 4.dp, bottom = 10.dp),
+    )
+}
+
+/** Settings row that opens something; [index] and [count] place it in its segmented group. */
+@Composable
+private fun LinkItem(
+    icon: ImageVector,
+    title: String,
+    index: Int,
+    count: Int,
+    onClick: () -> Unit,
+    body: String? = null,
+) {
+    SegmentedListItem(
+        onClick = onClick,
+        shapes = ListItemDefaults.segmentedShapes(index, count),
+        colors = segmentColors(),
+        leadingContent = { ShapedIcon(icon) },
+        trailingContent = { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null) },
+        supportingContent = if (body != null) ({ Text(body) }) else null,
+    ) { Text(title) }
+}
+
+@Composable
+private fun LevelColorCard(level: Level, selected: Int, shape: Shape, onSelect: (Int) -> Unit) {
+    Surface(modifier = Modifier.fillMaxWidth(), shape = shape, color = segmentColor) {
+        Row(
+            Modifier.padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                stringResource(levelLabel(level)),
+                style = MaterialTheme.typography.titleMediumEmphasized,
+                modifier = Modifier.weight(1f),
+            )
+            FlowRow(modifier = Modifier.selectableGroup(), maxItemsInEachRow = SWATCHES_PER_ROW) {
+                LEVEL_COLOR_PALETTE.forEach { color ->
+                    Swatch(
+                        color = color,
+                        name = stringResource(colorName(color)),
+                        selected = color == selected,
+                        onClick = { onSelect(color) },
+                    )
+                }
+            }
+        }
+    }
+}
+
+private const val SWATCHES_PER_ROW = 4

@@ -8,15 +8,13 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.automirrored.filled.Sort
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Block
@@ -28,7 +26,6 @@ import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.Timer
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
-import androidx.compose.material3.Card
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -36,10 +33,13 @@ import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LargeTopAppBar
+import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.LoadingIndicator
+import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SegmentedListItem
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -47,7 +47,6 @@ import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.SwipeToDismissBox
 import androidx.compose.material3.SwipeToDismissBoxState
 import androidx.compose.material3.SwipeToDismissBoxValue
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBarDefaults
@@ -56,10 +55,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -77,6 +76,15 @@ import com.savsir.sieve.core.model.Level
 import com.savsir.sieve.core.model.Rule
 import com.savsir.sieve.core.model.RuleAction
 import com.savsir.sieve.core.model.RuleSort
+import com.savsir.sieve.ui.components.EmptyState
+import com.savsir.sieve.ui.components.SectionHeader
+import com.savsir.sieve.ui.components.ShapedIcon
+import com.savsir.sieve.ui.components.SieveSwitch
+import com.savsir.sieve.ui.components.SieveTopBar
+import com.savsir.sieve.ui.components.contentColorOn
+import com.savsir.sieve.ui.components.pageColor
+import com.savsir.sieve.ui.components.segmentColors
+import com.savsir.sieve.ui.components.segmentShape
 import kotlinx.coroutines.launch
 
 @StringRes
@@ -121,7 +129,7 @@ private fun sortLabel(sort: RuleSort): Int = when (sort) {
 private fun SortMenu(selected: RuleSort, onSelect: (RuleSort) -> Unit) {
     var expanded by remember { mutableStateOf(false) }
     Box {
-        IconButton(onClick = { expanded = true }) {
+        IconButton(onClick = { expanded = true }, shapes = IconButtonDefaults.shapes()) {
             Icon(Icons.AutoMirrored.Filled.Sort, contentDescription = stringResource(R.string.rules_sort))
         }
         DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
@@ -173,8 +181,8 @@ fun RulesScreen(
     Scaffold(
         modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
         topBar = {
-            LargeTopAppBar(
-                title = { Text(stringResource(R.string.nav_rules)) },
+            SieveTopBar(
+                title = stringResource(R.string.nav_rules),
                 actions = {
                     if (ui.sections.isNotEmpty()) SortMenu(selected = ui.sort, onSelect = viewModel::setSort)
                 },
@@ -186,6 +194,7 @@ fun RulesScreen(
                 Icon(Icons.Filled.Add, contentDescription = stringResource(R.string.rules_add))
             }
         },
+        containerColor = pageColor,
         snackbarHost = { SnackbarHost(snackbarHost) },
     ) { padding ->
         if (!ui.loaded) {
@@ -202,32 +211,25 @@ fun RulesScreen(
                 top = padding.calculateTopPadding(),
                 bottom = padding.calculateBottomPadding() + 88.dp,
             ),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap),
         ) {
             if (ui.sections.isEmpty()) {
                 item("empty") {
-                    Text(
-                        text = stringResource(R.string.rules_empty),
-                        style = MaterialTheme.typography.bodyLarge,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(vertical = 24.dp),
-                    )
+                    EmptyState(Icons.AutoMirrored.Filled.List, stringResource(R.string.rules_empty))
                 }
             }
             RuleSection.values().forEach { section ->
                 val rules = ui.sections[section].orEmpty()
                 if (rules.isNotEmpty()) {
                     item("header_${section.name}") {
-                        Text(
-                            text = stringResource(sectionTitle(section)),
-                            style = MaterialTheme.typography.titleSmall,
-                            color = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.padding(top = 12.dp, bottom = 4.dp),
-                        )
+                        SectionHeader(stringResource(sectionTitle(section)))
                     }
-                    items(rules, key = { it.id }) { rule ->
+                    itemsIndexed(rules, key = { _, rule -> rule.id }) { i, rule ->
                         RuleRow(
                             rule = rule,
+                            index = i,
+                            count = rules.size,
+                            modifier = Modifier.animateItem(),
                             levelColors = ui.levelColors,
                             invalidRegex = rule.id in ui.invalidRegexIds,
                             onToggle = { viewModel.setEnabled(rule, it) },
@@ -244,11 +246,14 @@ fun RulesScreen(
 @Composable
 private fun RuleRow(
     rule: Rule,
+    index: Int,
+    count: Int,
     levelColors: Map<Level, Int>,
     invalidRegex: Boolean,
     onToggle: (Boolean) -> Unit,
     onClick: () -> Unit,
     onDelete: (onFailed: () -> Unit) -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val currentDelete by rememberUpdatedState(onDelete)
     // The swipe state keeps its first confirmValueChange lambda, so read the flag through rememberUpdatedState.
@@ -293,55 +298,36 @@ private fun RuleRow(
     val hits = rule.hitCount.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
     SwipeToDismissBox(
         state = dismissState,
+        modifier = modifier,
         enableDismissFromStartToEnd = false,
         backgroundContent = {
-            Box(
-                Modifier
-                    .fillMaxSize()
-                    .background(MaterialTheme.colorScheme.errorContainer, MaterialTheme.shapes.large)
-                    .padding(horizontal = 20.dp),
-                contentAlignment = Alignment.CenterEnd,
-            ) {
-                Icon(
-                    Icons.Filled.Delete,
-                    contentDescription = stringResource(R.string.rules_delete),
-                    tint = MaterialTheme.colorScheme.onErrorContainer,
-                )
+            // Only while swiping: the row's corners morph when pressed and would let the red show through.
+            if (dismissState.dismissDirection != SwipeToDismissBoxValue.Settled) {
+                Box(
+                    Modifier
+                        .fillMaxSize()
+                        .background(MaterialTheme.colorScheme.errorContainer, segmentShape(index, count))
+                        .padding(horizontal = 24.dp),
+                    contentAlignment = Alignment.CenterEnd,
+                ) {
+                    Icon(
+                        Icons.Filled.Delete,
+                        contentDescription = stringResource(R.string.rules_delete),
+                        tint = MaterialTheme.colorScheme.onErrorContainer,
+                    )
+                }
             }
         },
     ) {
-        Card(onClick = onClick, modifier = Modifier.fillMaxWidth()) {
-            Row(
-                modifier = Modifier.padding(start = 16.dp, end = 8.dp, top = 12.dp, bottom = 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                Icon(
-                    actionIcon(rule.action),
-                    contentDescription = stringResource(actionLabel(rule.action)),
-                    tint = MaterialTheme.colorScheme.primary,
-                )
-                Column(Modifier.weight(1f)) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        val level = rule.level
-                        if (rule.action == RuleAction.PRIORITIZE && level != null) {
-                            val argb = levelColors[level]
-                            if (argb != null) {
-                                Box(Modifier.size(10.dp).background(Color(argb), CircleShape))
-                            }
-                        }
-                        Text(
-                            text = rule.name,
-                            style = MaterialTheme.typography.titleMedium,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                    Text(
-                        text = pluralStringResource(R.plurals.rules_hits, hits, hits),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
+        SegmentedListItem(
+            onClick = onClick,
+            shapes = ListItemDefaults.segmentedShapes(index, count),
+            colors = segmentColors(),
+            leadingContent = { RuleIcon(rule, levelColors) },
+            trailingContent = { SieveSwitch(checked = rule.enabled, onCheckedChange = onToggle) },
+            supportingContent = {
+                Column {
+                    Text(pluralStringResource(R.plurals.rules_hits, hits, hits))
                     if (invalidRegex) {
                         AssistChip(
                             onClick = onClick,
@@ -350,11 +336,24 @@ private fun RuleRow(
                         )
                     }
                 }
-                Switch(
-                    checked = rule.enabled,
-                    onCheckedChange = onToggle,
-                )
-            }
+            },
+        ) {
+            Text(rule.name, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
+}
+
+/** Action icon; a prioritizing rule takes the color of its level. */
+@Composable
+private fun RuleIcon(rule: Rule, levelColors: Map<Level, Int>) {
+    val levelColor = if (rule.action == RuleAction.PRIORITIZE) rule.level?.let { levelColors[it] } else null
+    val container = if (levelColor != null) Color(levelColor) else MaterialTheme.colorScheme.secondaryContainer
+    ShapedIcon(
+        icon = actionIcon(rule.action),
+        contentDescription = stringResource(actionLabel(rule.action)),
+        polygon = if (levelColor != null) MaterialShapes.Cookie9Sided else MaterialShapes.Cookie4Sided,
+        container = container,
+        content = if (levelColor != null) contentColorOn(container) else MaterialTheme.colorScheme.onSecondaryContainer,
+        size = 44.dp,
+    )
 }

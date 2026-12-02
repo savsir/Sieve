@@ -2,6 +2,11 @@
 
 package com.savsir.sieve.ui.nav
 
+import androidx.compose.animation.core.FiniteAnimationSpec
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
@@ -10,15 +15,20 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.List
+import androidx.compose.material.icons.automirrored.outlined.List
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.outlined.History
+import androidx.compose.material.icons.outlined.Home
+import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LoadingIndicator
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.ShortNavigationBar
+import androidx.compose.material3.ShortNavigationBarItem
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -28,19 +38,22 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.IntOffset
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
-import androidx.navigation.NavGraph.Companion.findStartDestination
+import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavDestination.Companion.hasRoute
 import androidx.navigation.NavDestination.Companion.hierarchy
+import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.toRoute
-import com.savsir.sieve.SieveApp
 import com.savsir.sieve.R
+import com.savsir.sieve.SieveApp
+import com.savsir.sieve.ui.components.pageColor
 import com.savsir.sieve.ui.history.HistoryScreen
 import com.savsir.sieve.ui.history.HistoryViewModel
 import com.savsir.sieve.ui.home.HomeScreen
@@ -89,14 +102,20 @@ private data class TopLevel(
     val routeClass: KClass<out Route>,
     val label: Int,
     val icon: ImageVector,
+    val selectedIcon: ImageVector,
 )
 
 private val topLevels = listOf(
-    TopLevel(Route.Home, Route.Home::class, R.string.nav_home, Icons.Filled.Home),
-    TopLevel(Route.History, Route.History::class, R.string.nav_history, Icons.Filled.History),
-    TopLevel(Route.Rules, Route.Rules::class, R.string.nav_rules, Icons.AutoMirrored.Filled.List),
-    TopLevel(Route.Settings, Route.Settings::class, R.string.nav_settings, Icons.Filled.Settings),
+    TopLevel(Route.Home, Route.Home::class, R.string.nav_home, Icons.Outlined.Home, Icons.Filled.Home),
+    TopLevel(Route.History, Route.History::class, R.string.nav_history, Icons.Outlined.History, Icons.Filled.History),
+    TopLevel(Route.Rules, Route.Rules::class, R.string.nav_rules, Icons.AutoMirrored.Outlined.List, Icons.AutoMirrored.Filled.List),
+    TopLevel(Route.Settings, Route.Settings::class, R.string.nav_settings, Icons.Outlined.Settings, Icons.Filled.Settings),
 )
+
+private fun NavBackStackEntry.isDetail(): Boolean =
+    destination.hasRoute<Route.RuleEdit>() ||
+        destination.hasRoute<Route.UnmonitoredApps>() ||
+        destination.hasRoute<Route.About>()
 
 @Composable
 fun SieveNavHost() {
@@ -118,14 +137,19 @@ fun SieveNavHost() {
     val destination = backStackEntry?.destination
     val showBar = destination != null && topLevels.any { t -> destination.hierarchy.any { it.hasRoute(t.routeClass) } }
 
+    // Tabs cross-fade; detail screens slide in over the tab they were opened from.
+    val slide: FiniteAnimationSpec<IntOffset> = MaterialTheme.motionScheme.defaultSpatialSpec()
+    val fade: FiniteAnimationSpec<Float> = MaterialTheme.motionScheme.defaultEffectsSpec()
+
     Scaffold(
+        containerColor = pageColor,
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         bottomBar = {
             if (showBar) {
-                NavigationBar {
+                ShortNavigationBar {
                     topLevels.forEach { t ->
                         val selected = destination?.hierarchy?.any { it.hasRoute(t.routeClass) } == true
-                        NavigationBarItem(
+                        ShortNavigationBarItem(
                             selected = selected,
                             onClick = {
                                 navController.navigate(t.route) {
@@ -134,7 +158,7 @@ fun SieveNavHost() {
                                     restoreState = true
                                 }
                             },
-                            icon = { Icon(t.icon, contentDescription = null) },
+                            icon = { Icon(if (selected) t.selectedIcon else t.icon, contentDescription = null) },
                             label = { Text(stringResource(t.label)) },
                         )
                     }
@@ -146,6 +170,18 @@ fun SieveNavHost() {
             navController = navController,
             startDestination = if (done) Route.Home else Route.Onboarding,
             modifier = Modifier.padding(innerPadding).consumeWindowInsets(innerPadding),
+            enterTransition = {
+                if (targetState.isDetail()) slideInHorizontally(slide) { it / 4 } + fadeIn(fade) else fadeIn(fade)
+            },
+            exitTransition = {
+                if (targetState.isDetail()) slideOutHorizontally(slide) { -it / 4 } + fadeOut(fade) else fadeOut(fade)
+            },
+            popEnterTransition = {
+                if (initialState.isDetail()) slideInHorizontally(slide) { -it / 4 } + fadeIn(fade) else fadeIn(fade)
+            },
+            popExitTransition = {
+                if (initialState.isDetail()) slideOutHorizontally(slide) { it / 4 } + fadeOut(fade) else fadeOut(fade)
+            },
         ) {
             composable<Route.Onboarding> {
                 val vm: OnboardingViewModel = viewModel(
