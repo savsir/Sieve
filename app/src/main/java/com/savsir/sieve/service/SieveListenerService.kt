@@ -54,24 +54,25 @@ class SieveListenerService : NotificationListenerService(), DecisionActions {
     override fun onListenerConnected() {
         super.onListenerConnected()
         defaultSmsPackage = readDefaultSmsPackage()
-        recordListenerStatus(true)
+        container.listenerConnection.setConnected(true)
+        recordConnectedAt()
     }
 
     override fun onListenerDisconnected() {
         super.onListenerDisconnected()
-        recordListenerStatus(false)
+        container.listenerConnection.setConnected(false)
         requestRebind(ComponentName(this, SieveListenerService::class.java))
     }
 
     /** Runs on the container's app scope so the write survives [onDestroy] cancelling [scope]. */
-    private fun recordListenerStatus(connected: Boolean) {
+    private fun recordConnectedAt() {
         container.appScope.launch {
             try {
-                container.settings.setListenerConnected(connected, System.currentTimeMillis())
+                container.settings.setListenerLastConnectedAt(System.currentTimeMillis())
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                Log.w(TAG, "Failed to record listener status: ${e.javaClass.simpleName}")
+                Log.w(TAG, "Failed to record connection time: ${e.javaClass.simpleName}")
             }
         }
     }

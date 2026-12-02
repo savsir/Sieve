@@ -1,7 +1,6 @@
 package com.savsir.sieve.service
 
 import android.app.AppOpsManager
-import android.content.ComponentName
 import android.content.Context
 import android.content.pm.PackageManager
 import android.os.Build
@@ -42,6 +41,7 @@ class SensitiveAccessManager(
     context: Context,
     private val settings: SettingsRepository,
     private val scope: CoroutineScope,
+    private val listenerConnection: ListenerConnection,
 ) {
     private val app = context.applicationContext
     private val grantLock = Mutex()
@@ -108,7 +108,8 @@ class SensitiveAccessManager(
                 Log.w(TAG, "Granting via Shizuku failed (exit $exit)")
                 return GrantResult.FAILED
             }
-            rebindListener()
+            // The system may decide a listener's trust when it binds; bind again so the new op applies without a reboot.
+            listenerConnection.rebind()
             GrantResult.GRANTED
         } catch (e: CancellationException) {
             throw e
@@ -188,29 +189,6 @@ class SensitiveAccessManager(
             }
             if (System.nanoTime() >= deadline) return null
             Thread.sleep(SHELL_POLL_MS)
-        }
-    }
-
-    /**
-     * The system may decide a listener's trust when it binds; disabling and re-enabling the component
-     * makes it unbind and bind again so the new op takes effect without a reboot.
-     */
-    private fun rebindListener() {
-        try {
-            val pm = app.packageManager
-            val component = ComponentName(app, SieveListenerService::class.java)
-            pm.setComponentEnabledSetting(
-                component,
-                PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
-                PackageManager.DONT_KILL_APP,
-            )
-            pm.setComponentEnabledSetting(
-                component,
-                PackageManager.COMPONENT_ENABLED_STATE_ENABLED,
-                PackageManager.DONT_KILL_APP,
-            )
-        } catch (e: Exception) {
-            Log.w(TAG, "Rebinding listener failed: ${e.javaClass.simpleName}")
         }
     }
 

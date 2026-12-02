@@ -11,6 +11,7 @@ import com.savsir.sieve.data.history.HistoryRepository
 import com.savsir.sieve.data.rules.RuleRepository
 import com.savsir.sieve.data.rules.RulesDatabase
 import com.savsir.sieve.data.settings.SettingsRepository
+import com.savsir.sieve.service.ListenerConnection
 import com.savsir.sieve.service.SensitiveAccessManager
 import java.io.File
 import java.util.UUID
@@ -55,6 +56,9 @@ class AppContainer(context: Context, inMemory: Boolean = false) {
     /** Process-lifetime scope for writes that must outlive a component (e.g. listener status on teardown). */
     val appScope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
+    val listenerConnection: ListenerConnection = ListenerConnection(appContext)
+
     /** Not started here; [SieveApp] calls [SensitiveAccessManager.start] so tests never touch Shizuku. */
-    val sensitiveAccess: SensitiveAccessManager = SensitiveAccessManager(appContext, settings, appScope)
+    val sensitiveAccess: SensitiveAccessManager =
+        SensitiveAccessManager(appContext, settings, appScope, listenerConnection)
 }

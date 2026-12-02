@@ -26,6 +26,7 @@ Cihazlar: **P** = Pixel/AOSP, **S** = Samsung (One UI), **X** = Xiaomi (HyperOS/
 | 11 | Konuşma, OEM katmanında öncelik bölümünde kalıyor | [ ] | [ ] | [ ] | |
 | 12 | ICU gürültü regex'lerini kabul ediyor | [ ] | [ ] | [ ] | |
 | 13 | Kural silme onayında ekran döndürme | [ ] | [ ] | [ ] | |
+| 14 | Bağlantı koptuktan sonra uygulama açılınca yeniden bağlanma | [ ] | [ ] | [ ] | |
 
 ## Adımlar
 
@@ -90,6 +91,12 @@ Cihazlar: **P** = Pixel/AOSP, **S** = Samsung (One UI), **X** = Xiaomi (HyperOS/
 ### 13. Kural silerken ekran döndürme
 1. Bir kuralı silmeye başlayın, onay diyaloğu açıkken ekranı yatay/dikeye çevirin.
 2. Beklenen: diyalog korunur, çökme yok, onaylamadan kural silinmez; onaydan sonra doğru kural silinir.
+
+### 14. Uygulama açılınca yeniden bağlanma
+1. Bildirim erişimi açıkken uygulamayı güncelleyin veya Uygulama bilgisi > **Durmaya zorla** deyin (özellikle Honor/Huawei).
+2. Sieve'i açın ve 15 saniye kadar ekranda tutun.
+3. Beklenen: servis bağlı değilse ana ekran önce "Dinleyici bağlı değil" uyarısını gösterir, sonra kendiliğinden çalışır duruma geçer. Test SMS'i işlenir.
+4. Bağlanmıyorsa `adb logcat | grep -iE "iaware|Unable to bind"` çıktısını Bulgular'a yazın.
 
 ## Bulgular
 

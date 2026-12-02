@@ -42,7 +42,6 @@ class SettingsRepository(private val store: DataStore<Preferences>) {
         val presetsInstalled = booleanPreferencesKey("presets_installed")
         val shizukuAutoGrant = booleanPreferencesKey("shizuku_auto_grant")
         val ruleSort = stringPreferencesKey("rule_sort")
-        val listenerConnected = booleanPreferencesKey("listener_connected")
         val listenerLastConnectedAt = longPreferencesKey("listener_last_connected_at")
         fun color(level: Level) = intPreferencesKey("level_color_${level.name}")
     }
@@ -64,12 +63,8 @@ class SettingsRepository(private val store: DataStore<Preferences>) {
 
     val settings: Flow<Settings> = store.data.map { it.toSettings() }
 
-    val listenerStatus: Flow<ListenerStatus> = store.data.map { p ->
-        ListenerStatus(
-            connected = p[Keys.listenerConnected] ?: false,
-            lastConnectedAt = p[Keys.listenerLastConnectedAt],
-        )
-    }
+    /** Only the time is stored; whether the listener is connected now is known by ListenerConnection. */
+    val listenerLastConnectedAt: Flow<Long?> = store.data.map { it[Keys.listenerLastConnectedAt] }
 
     suspend fun update(transform: (Settings) -> Settings) {
         store.edit { p ->
@@ -90,10 +85,7 @@ class SettingsRepository(private val store: DataStore<Preferences>) {
         }
     }
 
-    suspend fun setListenerConnected(connected: Boolean, at: Long) {
-        store.edit { p ->
-            p[Keys.listenerConnected] = connected
-            if (connected) p[Keys.listenerLastConnectedAt] = at
-        }
+    suspend fun setListenerLastConnectedAt(at: Long) {
+        store.edit { it[Keys.listenerLastConnectedAt] = at }
     }
 }

@@ -77,11 +77,14 @@ class HomeViewModel(
 
     /** Null until the first emission. */
     val state: StateFlow<HomeState?> = combine(
-        container.settings.listenerStatus,
+        container.listenerConnection.settledConnected,
+        container.settings.listenerLastConnectedAt,
         permissions,
         dayStart.flatMapLatest { container.history.countsSince(it) },
         container.history.observe(null, null).map { it.take(RECENT_COUNT) },
-    ) { status, p, counts, recent -> buildHomeState(status, p, counts, recent) }
+    ) { connected, lastConnectedAt, p, counts, recent ->
+        buildHomeState(ListenerStatus(connected, lastConnectedAt), p, counts, recent)
+    }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     /** Re-reads permissions and the day boundary; call on every ON_RESUME. */
