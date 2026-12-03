@@ -215,6 +215,12 @@
     <string name="rule_help_combine">If you fill in more than one of Title, Text and Sender, a notification must match all of them.</string>
     <string name="rules_confirm_delete_title">Delete this rule?</string>
     <string name="rules_confirm_delete_message">This rule helps protect you from missed fraud alerts. Starter rules are not restored automatically.</string>
+    <string name="settings_group_notifications">Notifications</string>
+    <string name="settings_group_app">App</string>
+    <string name="settings_levels_title">Levels</string>
+    <string name="settings_levels_body">Color, sound and vibration</string>
+    <string name="settings_data_title">History and backup</string>
+    <string name="settings_data_body">How long history is kept, rule export and import</string>
     <string name="settings_colors_title">Level colors</string>
     <string name="settings_colors_reset">Reset to defaults</string>
     <string name="settings_channels_title">Sound and vibration</string>

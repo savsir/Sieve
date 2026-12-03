@@ -215,6 +215,12 @@
     <string name="rule_help_combine">Başlık, Metin ve Gönderen alanlarından birden fazlasını doldurursanız bildirim hepsine uymalıdır.</string>
     <string name="rules_confirm_delete_title">Bu kural silinsin mi?</string>
     <string name="rules_confirm_delete_message">Bu kural, kaçırılan dolandırıcılık uyarılarına karşı sizi korumaya yardımcı olur. Hazır kurallar otomatik olarak geri yüklenmez.</string>
+    <string name="settings_group_notifications">Bildirimler</string>
+    <string name="settings_group_app">Uygulama</string>
+    <string name="settings_levels_title">Seviyeler</string>
+    <string name="settings_levels_body">Renk, ses ve titreşim</string>
+    <string name="settings_data_title">Geçmiş ve yedek</string>
+    <string name="settings_data_body">Geçmişi saklama süresi, kuralları dışa ve içe aktarma</string>
     <string name="settings_colors_title">Seviye renkleri</string>
     <string name="settings_colors_reset">Varsayılanlara dön</string>
     <string name="settings_channels_title">Ses ve titreşim</string>

@@ -35,6 +35,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -46,6 +47,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import androidx.navigation.NavBackStackEntry
+import androidx.navigation.NavController
 import androidx.navigation.NavDestination.Companion.hasRoute
 import androidx.navigation.NavDestination.Companion.hierarchy
 import androidx.navigation.NavGraph.Companion.findStartDestination
@@ -69,6 +71,9 @@ import com.savsir.sieve.ui.rules.RuleEditViewModel
 import com.savsir.sieve.ui.rules.RulesScreen
 import com.savsir.sieve.ui.rules.RulesViewModel
 import com.savsir.sieve.ui.settings.AboutScreen
+import com.savsir.sieve.ui.settings.DataSettingsScreen
+import com.savsir.sieve.ui.settings.LevelSettingsScreen
+import com.savsir.sieve.ui.settings.SensitiveAccessScreen
 import com.savsir.sieve.ui.settings.SettingsScreen
 import com.savsir.sieve.ui.settings.SettingsViewModel
 import com.savsir.sieve.ui.settings.UnmonitoredAppsScreen
@@ -98,7 +103,13 @@ sealed interface Route {
 
     @Serializable data object Settings : Route
 
+    @Serializable data object LevelSettings : Route
+
     @Serializable data object UnmonitoredApps : Route
+
+    @Serializable data object SensitiveAccess : Route
+
+    @Serializable data object DataSettings : Route
 
     @Serializable data object About : Route
 }
@@ -121,7 +132,10 @@ private val topLevels = listOf(
 private fun NavBackStackEntry.isDetail(): Boolean =
     destination.hasRoute<Route.RuleEdit>() ||
         destination.hasRoute<Route.PresetRules>() ||
+        destination.hasRoute<Route.LevelSettings>() ||
         destination.hasRoute<Route.UnmonitoredApps>() ||
+        destination.hasRoute<Route.SensitiveAccess>() ||
+        destination.hasRoute<Route.DataSettings>() ||
         destination.hasRoute<Route.About>()
 
 /**
@@ -136,6 +150,19 @@ private fun AnimatedVisibilityScope.DetailScreen(content: @Composable () -> Unit
             Box(Modifier.matchParentSize().pointerInput(Unit) {})
         }
     }
+}
+
+/**
+ * The settings tab's view model, shared with the pages below it, so leaving a page does not cancel a running export
+ * or import.
+ */
+@Composable
+private fun settingsViewModel(navController: NavController, entry: NavBackStackEntry, app: SieveApp): SettingsViewModel {
+    val owner = remember(entry) { navController.getBackStackEntry<Route.Settings>() }
+    return viewModel(
+        viewModelStoreOwner = owner,
+        factory = viewModelFactory { initializer { SettingsViewModel(app.container, app) } },
+    )
 }
 
 @Composable
@@ -295,10 +322,14 @@ fun SieveNavHost() {
                 val vm: SettingsViewModel = viewModel(
                     factory = viewModelFactory { initializer { SettingsViewModel(app.container, app) } },
                 )
+                fun open(route: Route) = navController.navigate(route) { launchSingleTop = true }
                 SettingsScreen(
                     viewModel = vm,
-                    onOpenUnmonitored = { navController.navigate(Route.UnmonitoredApps) },
-                    onOpenAbout = { navController.navigate(Route.About) },
+                    onOpenLevels = { open(Route.LevelSettings) },
+                    onOpenUnmonitored = { open(Route.UnmonitoredApps) },
+                    onOpenSensitiveAccess = { open(Route.SensitiveAccess) },
+                    onOpenData = { open(Route.DataSettings) },
+                    onOpenAbout = { open(Route.About) },
                     onRerunOnboarding = {
                         vm.resetOnboarding {
                             navController.navigate(Route.Onboarding) {
@@ -307,6 +338,18 @@ fun SieveNavHost() {
                         }
                     },
                 )
+            }
+            composable<Route.LevelSettings> { entry ->
+                val vm = settingsViewModel(navController, entry, app)
+                DetailScreen { LevelSettingsScreen(viewModel = vm, onBack = { navController.popBackStack() }) }
+            }
+            composable<Route.SensitiveAccess> { entry ->
+                val vm = settingsViewModel(navController, entry, app)
+                DetailScreen { SensitiveAccessScreen(viewModel = vm, onBack = { navController.popBackStack() }) }
+            }
+            composable<Route.DataSettings> { entry ->
+                val vm = settingsViewModel(navController, entry, app)
+                DetailScreen { DataSettingsScreen(viewModel = vm, onBack = { navController.popBackStack() }) }
             }
             composable<Route.UnmonitoredApps> {
                 val vm: UnmonitoredAppsViewModel = viewModel(

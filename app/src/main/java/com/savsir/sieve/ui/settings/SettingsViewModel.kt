@@ -63,9 +63,9 @@ class SettingsViewModel(
     private val app: Application,
 ) : ViewModel() {
 
-    /** Null until the first read. */
+    /** Null until the first read. Read eagerly so the pages below the settings list open without a loading state. */
     val settings: StateFlow<Settings?> = container.settings.settings
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+        .stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
     private val _events = Channel<SettingsEvent>(Channel.BUFFERED)
     val events: Flow<SettingsEvent> = _events.receiveAsFlow()
