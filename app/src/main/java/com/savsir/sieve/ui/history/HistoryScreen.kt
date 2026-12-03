@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -29,6 +30,7 @@ import androidx.compose.material.icons.automirrored.filled.PlaylistAdd
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.SearchOff
 import androidx.compose.material3.ButtonGroupDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -90,6 +92,7 @@ import com.savsir.sieve.service.AppInfoCache
 import com.savsir.sieve.ui.components.AppIcon
 import com.savsir.sieve.ui.components.DecisionBadge
 import com.savsir.sieve.ui.components.EmptyState
+import com.savsir.sieve.ui.components.SearchField
 import com.savsir.sieve.ui.components.SieveTopBar
 import com.savsir.sieve.ui.components.decisionLabel
 import com.savsir.sieve.ui.components.pageColor
@@ -121,7 +124,7 @@ fun HistoryScreen(viewModel: HistoryViewModel, onCreateRule: (HistoryRecord) -> 
 
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
     Scaffold(
-        modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
+        modifier = Modifier.imePadding().nestedScroll(scrollBehavior.nestedScrollConnection),
         topBar = {
             SieveTopBar(title = stringResource(R.string.nav_history), scrollBehavior = scrollBehavior)
         },
@@ -138,6 +141,14 @@ fun HistoryScreen(viewModel: HistoryViewModel, onCreateRule: (HistoryRecord) -> 
             ),
             verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap),
         ) {
+            item(key = "search") {
+                SearchField(
+                    query = viewModel.query,
+                    onQueryChange = viewModel::search,
+                    label = stringResource(R.string.history_search),
+                    modifier = Modifier.padding(bottom = 8.dp),
+                )
+            }
             item(key = "filters") {
                 FilterBar(
                     ui = ui,
@@ -153,7 +164,11 @@ fun HistoryScreen(viewModel: HistoryViewModel, onCreateRule: (HistoryRecord) -> 
                 }
             } else if (ui.items.isEmpty()) {
                 item(key = "empty") {
-                    EmptyState(Icons.Filled.History, stringResource(R.string.history_empty))
+                    if (ui.searching) {
+                        EmptyState(Icons.Filled.SearchOff, stringResource(R.string.history_search_empty))
+                    } else {
+                        EmptyState(Icons.Filled.History, stringResource(R.string.history_empty))
+                    }
                 }
             } else {
                 itemsIndexed(ui.items, key = { _, r -> r.id }) { i, record ->

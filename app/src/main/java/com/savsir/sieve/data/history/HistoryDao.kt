@@ -17,12 +17,12 @@ interface HistoryDao {
     @Insert
     suspend fun insert(entity: HistoryEntity): Long
 
-    /** [decision] is a DecisionKind name or null for all; [packageName] null for all. */
+    /** [decision] is a DecisionKind name or null for all; [packageName] null for all; negative [limit] for no limit. */
     @Query(
         "SELECT * FROM history WHERE (:decision IS NULL OR decision = :decision) " +
-            "AND (:packageName IS NULL OR packageName = :packageName) ORDER BY postedAt DESC, id DESC LIMIT 500"
+            "AND (:packageName IS NULL OR packageName = :packageName) ORDER BY postedAt DESC, id DESC LIMIT :limit"
     )
-    fun observe(decision: String?, packageName: String?): Flow<List<HistoryEntity>>
+    fun observe(decision: String?, packageName: String?, limit: Int): Flow<List<HistoryEntity>>
 
     @Query("SELECT decision, COUNT(*) AS c FROM history WHERE postedAt >= :since GROUP BY decision")
     fun countsSince(since: Long): Flow<List<DecisionCount>>

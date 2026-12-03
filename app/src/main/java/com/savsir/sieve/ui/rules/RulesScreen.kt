@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -26,6 +27,7 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.DoneAll
 import androidx.compose.material.icons.filled.Layers
 import androidx.compose.material.icons.filled.NotificationsActive
+import androidx.compose.material.icons.filled.SearchOff
 import androidx.compose.material.icons.filled.Timer
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
@@ -82,6 +84,7 @@ import com.savsir.sieve.core.model.RuleAction
 import com.savsir.sieve.core.model.RuleSort
 import com.savsir.sieve.core.presets.displayName
 import com.savsir.sieve.ui.components.EmptyState
+import com.savsir.sieve.ui.components.SearchField
 import com.savsir.sieve.ui.components.SectionHeader
 import com.savsir.sieve.ui.components.ShapedIcon
 import com.savsir.sieve.ui.components.SieveSwitch
@@ -171,7 +174,7 @@ fun RulesScreen(
 
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
     Scaffold(
-        modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
+        modifier = Modifier.imePadding().nestedScroll(scrollBehavior.nestedScrollConnection),
         topBar = {
             SieveTopBar(
                 title = stringResource(R.string.nav_rules),
@@ -205,13 +208,33 @@ fun RulesScreen(
             ),
             verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap),
         ) {
-            item("presets") { PresetsLink(ui.presets, onOpenPresets) }
-            if (ui.mine.isEmpty()) {
-                item("empty") {
-                    EmptyState(Icons.AutoMirrored.Filled.List, stringResource(R.string.rules_empty))
-                }
+            item("search") {
+                SearchField(
+                    query = viewModel.query,
+                    onQueryChange = viewModel::search,
+                    label = stringResource(R.string.rules_search),
+                    modifier = Modifier.padding(top = 8.dp, bottom = 16.dp),
+                )
             }
-            ruleSection(RuleSection.MINE, ui, viewModel, onEdit)
+            val results = ui.results
+            if (results != null) {
+                if (results.values.all { it.isEmpty() }) {
+                    item("no_results") {
+                        EmptyState(Icons.Filled.SearchOff, stringResource(R.string.rules_search_empty))
+                    }
+                }
+                (listOf(RuleSection.MINE) + PRESET_SECTIONS).forEach { section ->
+                    ruleSection(section, ui, viewModel, onEdit, results[section].orEmpty())
+                }
+            } else {
+                item("presets") { PresetsLink(ui.presets, onOpenPresets) }
+                if (ui.mine.isEmpty()) {
+                    item("empty") {
+                        EmptyState(Icons.AutoMirrored.Filled.List, stringResource(R.string.rules_empty))
+                    }
+                }
+                ruleSection(RuleSection.MINE, ui, viewModel, onEdit)
+            }
         }
     }
 }
@@ -259,14 +282,14 @@ internal fun DeletedRuleSnackbar(viewModel: RulesViewModel, snackbarHost: Snackb
     }
 }
 
-/** Header and rows of [section]; nothing when it has no rules. */
+/** Header and [rules] of [section]; nothing when there are none. */
 internal fun LazyListScope.ruleSection(
     section: RuleSection,
     ui: RulesUiState,
     viewModel: RulesViewModel,
     onEdit: (Long) -> Unit,
+    rules: List<Rule> = ui.sections[section].orEmpty(),
 ) {
-    val rules = ui.sections[section].orEmpty()
     if (rules.isEmpty()) return
     item("header_${section.name}") {
         SectionHeader(stringResource(sectionTitle(section)))

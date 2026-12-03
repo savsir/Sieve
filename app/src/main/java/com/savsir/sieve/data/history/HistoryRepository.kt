@@ -8,8 +8,13 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 
 class HistoryRepository(private val dao: HistoryDao) {
-    fun observe(filter: DecisionKind?, packageName: String?): Flow<List<HistoryRecord>> =
-        dao.observe(filter?.name, packageName).map { list -> list.map { it.toRecord() } }
+    /** Newest first; a negative [limit] returns every row. */
+    fun observe(
+        filter: DecisionKind?,
+        packageName: String?,
+        limit: Int = DEFAULT_LIMIT,
+    ): Flow<List<HistoryRecord>> =
+        dao.observe(filter?.name, packageName, limit).map { list -> list.map { it.toRecord() } }
 
     fun countsSince(since: Long): Flow<Map<DecisionKind, Int>> =
         dao.countsSince(since).map { rows -> rows.associate { it.decision to it.c } }
@@ -43,4 +48,9 @@ class HistoryRepository(private val dao: HistoryDao) {
         dao.setFeedbackFor(key, postedAt, important)
 
     suspend fun deleteOlderThan(cutoff: Long) = dao.deleteOlderThan(cutoff)
+
+    companion object {
+        const val DEFAULT_LIMIT = 500
+        const val NO_LIMIT = -1
+    }
 }

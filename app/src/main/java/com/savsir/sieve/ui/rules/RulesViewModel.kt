@@ -2,8 +2,13 @@ package com.savsir.sieve.ui.rules
 
 import android.app.Application
 import android.util.Log
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.savsir.sieve.R
 import com.savsir.sieve.core.io.identityKey
 import com.savsir.sieve.core.model.Level
 import com.savsir.sieve.core.model.LevelColors
@@ -11,10 +16,15 @@ import com.savsir.sieve.core.model.MatchMode
 import com.savsir.sieve.core.model.Rule
 import com.savsir.sieve.core.model.RuleSort
 import com.savsir.sieve.core.model.RuleSource
+import com.savsir.sieve.core.model.SMS_PACKAGE_TOKEN
 import com.savsir.sieve.core.model.TextCondition
 import com.savsir.sieve.core.presets.PresetCatalog
 import com.savsir.sieve.core.presets.displayName
+import com.savsir.sieve.core.text.matchesSearch
+import com.savsir.sieve.core.text.searchWords
+import com.savsir.sieve.core.text.searchableText
 import com.savsir.sieve.data.AppContainer
+import com.savsir.sieve.service.AppInfoCache
 import java.text.Collator
 import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -23,8 +33,10 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -69,12 +81,18 @@ fun addablePresets(suggested: List<Rule>, rules: List<Rule>): List<Rule> {
     return suggested.filter { it.presetId !in ids && it.identityKey() !in keys }
 }
 
+/** The [rules] whose [textOf] contains every word of [words]. */
+fun searchRules(rules: List<Rule>, words: List<String>, textOf: (Rule) -> Iterable<String?>): List<Rule> =
+    rules.filter { matchesSearch(searchableText(textOf(it)), words) }
+
 data class RulesUiState(
     val loaded: Boolean = false,
     val sections: Map<RuleSection, List<Rule>> = emptyMap(),
     val invalidRegexIds: Set<Long> = emptySet(),
     val levelColors: Map<Level, Int> = LevelColors.DEFAULT,
     val sort: RuleSort = RuleSort.ADDED,
+    /** Matches from every section, starter rules included; null when not searching. */
+    val results: Map<RuleSection, List<Rule>>? = null,
 ) {
     val mine: List<Rule> get() = sections[RuleSection.MINE].orEmpty()
     val presets: List<Rule> get() = PRESET_SECTIONS.flatMap { sections[it].orEmpty() }
@@ -82,7 +100,13 @@ data class RulesUiState(
 
 class RulesViewModel(private val container: AppContainer, private val app: Application) : ViewModel() {
 
-    val state: StateFlow<RulesUiState> = combine(
+    private val appInfo = AppInfoCache(app.packageManager)
+
+    /** Compose state rather than part of [state], so the text field never lags behind typing. */
+    var query by mutableStateOf("")
+        private set
+
+    private val allRules: Flow<RulesUiState> = combine(
         container.rules.rules,
         container.settings.settings,
     ) { rules, settings ->
@@ -95,6 +119,17 @@ class RulesViewModel(private val container: AppContainer, private val app: Appli
             levelColors = settings.levelColors,
             sort = settings.ruleSort,
         )
+    }
+
+    val state: StateFlow<RulesUiState> = combine(
+        allRules,
+        snapshotFlow { query }.map(::searchWords).distinctUntilChanged(),
+    ) { ui, words ->
+        if (words.isEmpty()) {
+            ui
+        } else {
+            ui.copy(results = ui.sections.mapValues { (_, rules) -> searchRules(rules, words, ::searchFields) })
+        }
     }
         .flowOn(Dispatchers.Default)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), RulesUiState())
@@ -111,6 +146,15 @@ class RulesViewModel(private val container: AppContainer, private val app: Appli
 
     /** Emits each deleted rule so the screen can offer undo. */
     val deleted: Flow<Rule> = _deleted.receiveAsFlow()
+
+    fun search(text: String) {
+        query = text
+    }
+
+    /** Name, conditions and app names of [rule]. */
+    private fun searchFields(rule: Rule): List<String?> =
+        listOf(rule.displayName(app.resources), rule.title?.pattern, rule.text?.pattern, rule.sender?.pattern) +
+            rule.packages.map { if (it == SMS_PACKAGE_TOKEN) app.getString(R.string.rule_app_sms) else appInfo.label(it) }
 
     fun setSort(sort: RuleSort) {
         viewModelScope.launch {

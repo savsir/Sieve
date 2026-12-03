@@ -95,6 +95,9 @@
     <string name="history_filter_all">Tümü</string>
     <string name="history_filter_all_apps">Tüm uygulamalar</string>
     <string name="history_empty">Henüz kayıtlı bildirim yok.</string>
+    <string name="history_search">Bildirimlerde ara</string>
+    <string name="history_search_empty">Eşleşen bildirim yok.</string>
+    <string name="search_clear">Aramayı temizle</string>
     <string name="history_important">Önemli</string>
     <string name="history_not_important">Önemli değil</string>
     <string name="history_create_rule">Kural oluştur</string>
@@ -122,6 +125,8 @@
     <string name="preset_noise">%1$s gürültüsü</string>
     <string name="preset_noise_title">%1$s gürültüsü (başlık)</string>
     <string name="rules_empty">Henüz kural yok. Eklemek için + düğmesine dokunun.</string>
+    <string name="rules_search">Kurallarda ara</string>
+    <string name="rules_search_empty">Eşleşen kural yok.</string>
     <string name="rules_add">Kural ekle</string>
     <string name="rules_sort">Kuralları sırala</string>
     <string name="rules_sort_added">Eklenme sırası</string>

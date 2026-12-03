@@ -95,6 +95,9 @@
     <string name="history_filter_all">All</string>
     <string name="history_filter_all_apps">All apps</string>
     <string name="history_empty">No notifications recorded yet.</string>
+    <string name="history_search">Search notifications</string>
+    <string name="history_search_empty">No matching notifications.</string>
+    <string name="search_clear">Clear search</string>
     <string name="history_important">Important</string>
     <string name="history_not_important">Not important</string>
     <string name="history_create_rule">Create rule</string>
@@ -122,6 +125,8 @@
     <string name="preset_noise">%1$s noise</string>
     <string name="preset_noise_title">%1$s noise (title)</string>
     <string name="rules_empty">No rules yet. Tap + to add one.</string>
+    <string name="rules_search">Search rules</string>
+    <string name="rules_search_empty">No matching rules.</string>
     <string name="rules_add">Add rule</string>
     <string name="rules_sort">Sort rules</string>
     <string name="rules_sort_added">Date added</string>
