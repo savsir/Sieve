@@ -38,6 +38,12 @@ class NotificationHandler(
     /** R8: keys whose last decision cancelled the original, so duplicate re-posts are cancelled again. */
     private val recentCancels = HashMap<String, Cancelled>()
 
+    /**
+     * Keys left visible by their last decision, oldest first. Messaging apps add new messages to the
+     * same notification, so throttling such an update would also take away the one already allowed.
+     */
+    private val shown = LinkedHashSet<String>()
+
     /** Keeps rules and settings cached; without it, [handle] reads them from the flows each time. */
     fun start(scope: CoroutineScope) {
         scope.launch { container.rules.rules.collect { cachedRules = it } }
@@ -66,27 +72,28 @@ class NotificationHandler(
 
         val n = snapshot()
         val rules = cachedRules ?: container.rules.rules.first()
-        val decision = container.engine.evaluate(n, rules, ZonedDateTime.now())
+        var decision = container.engine.evaluate(n, rules, ZonedDateTime.now())
+        if (decision is Decision.Throttle && isShown(n.key)) decision = Decision.Pass(decision.matchedRuleIds)
         PendingIntentCache.put(n.key, contentIntent)
 
         // Dispatch before any database write: OEM freezers (e.g. Honor PowerGenie) thaw the process
         // only briefly for the incoming callback, and a write that outlasts that window would hold
         // the alert back until the app is next opened.
-        when (decision) {
+        when (val d = decision) {
             is Decision.Prioritize -> {
-                forgetCancel(n.key)
-                actions.prioritize(n, decision)
+                markShown(n.key)
+                actions.prioritize(n, d)
             }
             is Decision.Block, is Decision.Throttle -> {
-                rememberCancel(n.key, decision.kind)
+                rememberCancel(n.key, d.kind)
                 actions.cancel(n.key)
             }
             is Decision.Stack -> {
-                rememberCancel(n.key, decision.kind)
+                rememberCancel(n.key, d.kind)
                 actions.cancel(n.key)
                 actions.stack(n)
             }
-            is Decision.Pass -> forgetCancel(n.key)
+            is Decision.Pass -> markShown(n.key)
         }
 
         // Bookkeeping; failures are logged and never affect the decision.
@@ -97,7 +104,24 @@ class NotificationHandler(
         return decision
     }
 
+    /** Call when a notification leaves the shade, whoever removed it. */
+    fun onRemoved(key: String) {
+        synchronized(shown) { shown.remove(key) }
+    }
+
+    private fun isShown(key: String): Boolean = synchronized(shown) { key in shown }
+
+    private fun markShown(key: String) {
+        forgetCancel(key)
+        synchronized(shown) {
+            shown.remove(key)
+            shown.add(key)
+            if (shown.size > MAX_SHOWN) shown.remove(shown.first())
+        }
+    }
+
     private fun rememberCancel(key: String, kind: DecisionKind) {
+        synchronized(shown) { shown.remove(key) }
         synchronized(recentCancels) { rememberCancelLocked(key, kind) }
     }
 
@@ -137,6 +161,7 @@ class NotificationHandler(
     private companion object {
         const val TAG = "SieveHandler"
         const val MAX_RECENT_CANCELS = 500
+        const val MAX_SHOWN = 500
         const val RECANCEL_WINDOW_MS = 5_000L
     }
 }

@@ -183,7 +183,7 @@
     <string name="rule_action_throttle_desc">Belirli sürede en fazla birini göster.</string>
     <string name="rule_action_allowlist_desc">Seçili uygulamalardan yalnızca eşleşenlere izin ver, gerisini engelle.</string>
     <string name="rule_level_desc">Öne çıkarılan bildirimler bu seviyede gösterilir.</string>
-    <string name="rule_throttle_desc">Biri gösterildikten sonra eşleşen bildirimler bu süre boyunca gizlenir.</string>
+    <string name="rule_throttle_desc">Biri gösterildikten sonra eşleşen bildirimler bu süre boyunca gizlenir. Hâlâ ekranda duran bir bildirimin güncellemeleri gizlenmez.</string>
     <string name="rule_minutes_suffix">dk</string>
     <string name="rule_help">Yardım</string>
     <string name="rule_help_title">Koşullar nasıl çalışır?</string>

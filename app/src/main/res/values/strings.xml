@@ -183,7 +183,7 @@
     <string name="rule_action_throttle_desc">Show at most one per time window.</string>
     <string name="rule_action_allowlist_desc">Allow only matches from the chosen apps; block the rest.</string>
     <string name="rule_level_desc">Prioritized notifications are shown at this level.</string>
-    <string name="rule_throttle_desc">After one is shown, matching notifications are hidden for this long.</string>
+    <string name="rule_throttle_desc">After one is shown, matching notifications are hidden for this long. Updates to one that is still showing are not hidden.</string>
     <string name="rule_minutes_suffix">min</string>
     <string name="rule_help">Help</string>
     <string name="rule_help_title">How conditions work</string>

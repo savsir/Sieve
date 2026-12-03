@@ -119,6 +119,13 @@ class SieveListenerService : NotificationListenerService(), DecisionActions {
         }
     }
 
+    override fun onNotificationRemoved(sbn: StatusBarNotification?, rankingMap: RankingMap?, reason: Int) {
+        if (sbn == null) return
+        if (sbn.packageName != packageName) {
+            handler.onRemoved(sbn.key)
+        }
+    }
+
     // DecisionActions
 
     override fun cancel(key: String) {

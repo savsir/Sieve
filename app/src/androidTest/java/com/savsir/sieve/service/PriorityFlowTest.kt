@@ -169,4 +169,32 @@ class PriorityFlowTest {
         assertEquals(listOf(n.key, n.key), actions.cancels)
         assertEquals(2, actions.cancels.size)
     }
+
+    @Test
+    fun throttleKeepsUpdatesOfTheNotificationStillShowing() = runBlocking {
+        container.rules.upsert(
+            Rule(
+                name = "Chat",
+                packages = setOf("com.example.chat"),
+                action = RuleAction.THROTTLE,
+                throttleWindowMs = 3_600_000L,
+            ),
+        )
+        suspend fun post(key: String, text: String): Decision? {
+            val n = snapshot(key, "com.example.chat", text)
+            return handler.handle(meta(n), n, null)
+        }
+
+        assertTrue(post("chat1", "first") is Decision.Pass)
+        assertTrue(post("chat1", "second") is Decision.Pass)
+        assertTrue(actions.cancels.isEmpty())
+
+        assertTrue(post("chat2", "other chat") is Decision.Throttle)
+        assertEquals(listOf("chat2"), actions.cancels)
+
+        // Once dismissed, the next message is throttled as usual.
+        handler.onRemoved("chat1")
+        assertTrue(post("chat1", "third") is Decision.Throttle)
+        assertEquals(listOf("chat2", "chat1"), actions.cancels)
+    }
 }
