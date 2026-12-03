@@ -136,7 +136,7 @@ Her kuralda şunlar bulunur:
 
 - **Hazır kural setleri:**
   - (a) *Finans ve güvenlik (TR/EN):* kart harcaması, para transferi, OTP / tek kullanımlık şifre, "şifreniz değiştirildi", yeni cihaz girişi, hesap kilitlenmesi. Türk bankalarının SMS ve uygulama kalıpları kullanılır.
-  - (b) *Gürültü:* DoNotNotify'ın listesinden uyarlanan pazarlama ve kampanya kuralları.
+  - (b) *Gürültü:* DoNotNotify'ın listesinden uyarlanan pazarlama ve kampanya kuralları. Türkiye'deki alışveriş, yemek, ilan ve operatör uygulamaları için Sieve'in kendi Türkçe kuralları eklenir; bunlar sipariş, teslimat, fatura ve kod bildirimlerini engellemez.
   - Kurulumda yüklü uygulamalara göre otomatik önerilir. Kullanıcı tek tek açıp kapatabilir.
 - **Bildirim geçmişi:** Varsayılan saklama süresi 7 gündür ve ayarlanabilir. Her kaydın kararı ve nedeni görünür. Geçmiş, karara göre (öne çıkan / engellenen / gruplanan / geçen) ve uygulamaya göre filtrelenebilir. Kayıttan tek dokunuşla kural oluşturulabilir.
 - **İzlenmeyen uygulamalar listesi.**

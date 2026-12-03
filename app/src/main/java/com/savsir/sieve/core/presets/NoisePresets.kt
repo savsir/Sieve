@@ -9,7 +9,7 @@ import com.savsir.sieve.core.model.TextCondition
 /**
  * Noise rules ported from the DoNotNotify prebuilt rules (MIT, (c) 2025 Anuj,
  * https://github.com/anujja/DoNotNotify). DENYLIST rules become BLOCK; the single ALLOWLIST rule
- * (Mygate) is not ported. Patterns are copied verbatim.
+ * (Mygate) is not ported. Patterns are copied verbatim. [TurkishNoisePresets] are Sieve's own.
  */
 object NoisePresets {
     private fun regex(p: String) = TextCondition(MatchMode.REGEX, p)
@@ -27,7 +27,7 @@ object NoisePresets {
         presetId = "noise.$pkg.$n",
     )
 
-    val rules: List<Rule> = listOf(
+    private val ported: List<Rule> = listOf(
         noise("com.flipkart.android", "Flipkart", 1,
             null, regex("(?i).*(offer|discount|sale|deal|coupon|cashback|limited time|flash sale).*")),
         noise("com.amazon.mShop.android.shopping", "Amazon", 1,
@@ -95,4 +95,6 @@ object NoisePresets {
         noise("ru.ozon.app.android", "OZON", 1,
             regex("(?i).*(вам понравился заказ|вы выиграли морковки).*"), null),
     )
+
+    val rules: List<Rule> = TurkishNoisePresets.rules + ported
 }
