@@ -2,6 +2,8 @@
 
 package com.savsir.sieve.ui.nav
 
+import androidx.compose.animation.AnimatedVisibilityScope
+import androidx.compose.animation.EnterExitState
 import androidx.compose.animation.core.FiniteAnimationSpec
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -36,6 +38,7 @@ import androidx.compose.runtime.produceState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.IntOffset
@@ -116,6 +119,20 @@ private fun NavBackStackEntry.isDetail(): Boolean =
     destination.hasRoute<Route.RuleEdit>() ||
         destination.hasRoute<Route.UnmonitoredApps>() ||
         destination.hasRoute<Route.About>()
+
+/**
+ * A closing detail screen stays on top until its exit animation ends. Without this cover, a quick tap after going
+ * back would land on its invisible controls, e.g. focus a text field and open the keyboard.
+ */
+@Composable
+private fun AnimatedVisibilityScope.DetailScreen(content: @Composable () -> Unit) {
+    Box(Modifier.fillMaxSize()) {
+        content()
+        if (transition.targetState == EnterExitState.PostExit) {
+            Box(Modifier.matchParentSize().pointerInput(Unit) {})
+        }
+    }
+}
 
 @Composable
 fun SieveNavHost() {
@@ -255,7 +272,7 @@ fun SieveNavHost() {
                         }
                     },
                 )
-                RuleEditScreen(viewModel = vm, onClose = { navController.popBackStack() })
+                DetailScreen { RuleEditScreen(viewModel = vm, onClose = { navController.popBackStack() }) }
             }
             composable<Route.Settings> {
                 val vm: SettingsViewModel = viewModel(
@@ -278,9 +295,11 @@ fun SieveNavHost() {
                 val vm: UnmonitoredAppsViewModel = viewModel(
                     factory = viewModelFactory { initializer { UnmonitoredAppsViewModel(app.container, app) } },
                 )
-                UnmonitoredAppsScreen(viewModel = vm, onBack = { navController.popBackStack() })
+                DetailScreen { UnmonitoredAppsScreen(viewModel = vm, onBack = { navController.popBackStack() }) }
             }
-            composable<Route.About> { AboutScreen(onBack = { navController.popBackStack() }) }
+            composable<Route.About> {
+                DetailScreen { AboutScreen(onBack = { navController.popBackStack() }) }
+            }
         }
     }
 }
