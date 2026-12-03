@@ -61,14 +61,17 @@ class StackBook(private val clock: () -> Long, val maxPerGroup: Int = 20, val tt
 class StackManager(context: Context, private val book: StackBook, private val appInfo: AppInfoCache) {
     private val ctx: Context = context.applicationContext
 
-    fun add(n: NotificationSnapshot) {
+    /** Returns whether the copy was posted; false if it could not be shown to the user. */
+    fun add(n: NotificationSnapshot): Boolean {
         try {
+            if (!canPost()) return false
+            val channelId = ensureStackedChannel(ctx)
+            if (isChannelBlocked(channelId)) return false
+
             val (children, pruned) = book.addAndPruned(n)
             val nm = NotificationManagerCompat.from(ctx)
             pruned.forEach { nm.cancel(TAG_STACK, it.hashCode()) }
-            if (!canPost()) return
 
-            val channelId = ensureStackedChannel(ctx)
             val groupKey = GROUP_PREFIX + n.packageName
             val appLabel = n.appLabel.ifBlank { appInfo.label(n.packageName) }
 
@@ -108,11 +111,19 @@ class StackManager(context: Context, private val book: StackBook, private val ap
 
             notify(nm, n.key.hashCode(), child)
             notify(nm, summaryId(n.packageName), summary)
+            return true
         } catch (e: Exception) {
+            book.remove(n.key)
             // Content-free log.
             Log.e(TAG, "Posting stacked notification for ${n.packageName} failed: ${e.javaClass.simpleName}")
+            return false
         }
     }
+
+    /** A copy posted on a channel the user turned off would never be seen. */
+    private fun isChannelBlocked(channelId: String): Boolean =
+        ctx.getSystemService(NotificationManager::class.java).getNotificationChannel(channelId)?.importance ==
+            NotificationManager.IMPORTANCE_NONE
 
     private fun canPost(): Boolean {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&

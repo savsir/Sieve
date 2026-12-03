@@ -140,9 +140,7 @@ class SieveListenerService : NotificationListenerService(), DecisionActions {
         priorityNotifier.show(n, d)
     }
 
-    override fun stack(n: NotificationSnapshot) {
-        stackManager.add(n)
-    }
+    override fun stack(n: NotificationSnapshot): Boolean = stackManager.add(n)
 
     private fun readDefaultSmsPackage(): String? = try {
         Telephony.Sms.getDefaultSmsPackage(this)

@@ -39,6 +39,7 @@ class PriorityFlowTest {
     private class RecordingActions(private val notifier: PriorityNotifier) : DecisionActions {
         val cancels = mutableListOf<String>()
         val stacks = mutableListOf<NotificationSnapshot>()
+        var stackPosts = true
 
         override fun cancel(key: String) {
             cancels += key
@@ -48,8 +49,9 @@ class PriorityFlowTest {
             notifier.show(n, d)
         }
 
-        override fun stack(n: NotificationSnapshot) {
+        override fun stack(n: NotificationSnapshot): Boolean {
             stacks += n
+            return stackPosts
         }
     }
 
@@ -196,5 +198,21 @@ class PriorityFlowTest {
         handler.onRemoved("chat1")
         assertTrue(post("chat1", "third") is Decision.Throttle)
         assertEquals(listOf("chat2", "chat1"), actions.cancels)
+    }
+
+    @Test
+    fun originalStaysWhenStackedCopyCannotBePosted() = runBlocking {
+        container.rules.upsert(
+            Rule(name = "Stack", packages = setOf("com.example.stack"), action = RuleAction.STACK),
+        )
+        actions.stackPosts = false
+        val failed = snapshot("s1", "com.example.stack", "one")
+        assertTrue(handler.handle(meta(failed), failed, null) is Decision.Pass)
+        assertTrue(actions.cancels.isEmpty())
+
+        actions.stackPosts = true
+        val ok = snapshot("s2", "com.example.stack", "two")
+        assertTrue(handler.handle(meta(ok), ok, null) is Decision.Stack)
+        assertEquals(listOf("s2"), actions.cancels)
     }
 }

@@ -19,7 +19,9 @@ import kotlinx.coroutines.launch
 interface DecisionActions {
     fun cancel(key: String)
     fun prioritize(n: NotificationSnapshot, d: Decision.Prioritize)
-    fun stack(n: NotificationSnapshot)
+
+    /** Returns whether the stacked copy was posted; if not, the original must be left in place. */
+    fun stack(n: NotificationSnapshot): Boolean
 }
 
 /** The decision path for one posted notification, independent of the Android service. */
@@ -89,9 +91,14 @@ class NotificationHandler(
                 actions.cancel(n.key)
             }
             is Decision.Stack -> {
-                rememberCancel(n.key, d.kind)
-                actions.cancel(n.key)
-                actions.stack(n)
+                // Cancel only once the copy is up, so a failed post never loses the notification.
+                if (actions.stack(n)) {
+                    rememberCancel(n.key, d.kind)
+                    actions.cancel(n.key)
+                } else {
+                    markShown(n.key)
+                    decision = Decision.Pass(d.matchedRuleIds)
+                }
             }
             is Decision.Pass -> markShown(n.key)
         }
