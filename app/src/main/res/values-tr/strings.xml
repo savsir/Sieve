@@ -8,7 +8,6 @@
     <string name="level_normal">Normal</string>
     <string name="action_open">Aç</string>
     <string name="action_not_important">Önemli değildi</string>
-    <string name="action_call_bank">Bankayı ara</string>
     <string name="priority_reason">Neden: %1$s</string>
 
     <!-- Bildirim kanalları -->

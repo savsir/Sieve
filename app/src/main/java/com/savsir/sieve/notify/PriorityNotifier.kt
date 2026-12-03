@@ -8,7 +8,6 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.net.Uri
 import android.os.Build
 import android.util.Log
 import android.widget.RemoteViews
@@ -21,7 +20,6 @@ import com.savsir.sieve.core.model.Decision
 import com.savsir.sieve.core.model.Level
 import com.savsir.sieve.core.model.LevelColors
 import com.savsir.sieve.core.model.NotificationSnapshot
-import com.savsir.sieve.core.presets.BankDirectory
 import com.savsir.sieve.data.settings.Settings
 import com.savsir.sieve.data.settings.SettingsRepository
 import com.savsir.sieve.service.AppInfoCache
@@ -102,12 +100,6 @@ class PriorityNotifier(context: Context, private val settings: SettingsRepositor
 
             if (d.level == Level.CRITICAL) {
                 builder.setCategory(NotificationCompat.CATEGORY_MESSAGE)
-                BankDirectory.phoneFor(n)?.let { phone ->
-                    builder.addAction(
-                        NotificationCompat.Action.Builder(0, ctx.getString(R.string.action_call_bank), dialIntent(id, phone))
-                            .build()
-                    )
-                }
             }
 
             applyCustomView(builder, n, d, color, levelLabel)
@@ -193,11 +185,6 @@ class PriorityNotifier(context: Context, private val settings: SettingsRepositor
         return PendingIntent.getBroadcast(ctx, requestCode(id, RC_FEEDBACK), intent, PI_FLAGS)
     }
 
-    private fun dialIntent(id: Int, phone: String): PendingIntent {
-        val intent = Intent(Intent.ACTION_DIAL, Uri.parse("tel:$phone")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        return PendingIntent.getActivity(ctx, requestCode(id, RC_DIAL), intent, PI_FLAGS)
-    }
-
     private fun appIconBitmapOrNull(pkg: String) = try {
         appInfo.icon(pkg)?.toBitmap(ICON_PX, ICON_PX)
     } catch (e: Exception) {
@@ -224,7 +211,6 @@ class PriorityNotifier(context: Context, private val settings: SettingsRepositor
         private const val ICON_PX = 96
         private const val RC_OPEN = 0
         private const val RC_FEEDBACK = 1
-        private const val RC_DIAL = 2
         private const val PI_FLAGS = PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
 
         /** Re-posting the same original key updates the copy in place. */

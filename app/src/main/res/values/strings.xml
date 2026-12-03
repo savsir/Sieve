@@ -8,7 +8,6 @@
     <string name="level_normal">Normal</string>
     <string name="action_open">Open</string>
     <string name="action_not_important">Not important</string>
-    <string name="action_call_bank">Call bank</string>
     <string name="priority_reason">Why: %1$s</string>
 
     <!-- Notification channels -->
