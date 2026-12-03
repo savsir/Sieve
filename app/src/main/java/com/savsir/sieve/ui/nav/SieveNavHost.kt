@@ -50,7 +50,6 @@ import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavController
 import androidx.navigation.NavDestination.Companion.hasRoute
 import androidx.navigation.NavDestination.Companion.hierarchy
-import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
@@ -238,8 +237,13 @@ fun SieveNavHost() {
                 OnboardingScreen(
                     viewModel = vm,
                     onFinished = {
-                        navController.navigate(Route.Home) {
-                            popUpTo<Route.Onboarding> { inclusive = true }
+                        if (navController.previousBackStackEntry != null) {
+                            // Re-run from settings: return there.
+                            navController.popBackStack<Route.Onboarding>(inclusive = true)
+                        } else {
+                            navController.navigate(Route.Home) {
+                                popUpTo<Route.Onboarding> { inclusive = true }
+                            }
                         }
                     },
                 )
@@ -330,13 +334,7 @@ fun SieveNavHost() {
                     onOpenSensitiveAccess = { open(Route.SensitiveAccess) },
                     onOpenData = { open(Route.DataSettings) },
                     onOpenAbout = { open(Route.About) },
-                    onRerunOnboarding = {
-                        vm.resetOnboarding {
-                            navController.navigate(Route.Onboarding) {
-                                popUpTo(navController.graph.findStartDestination().id) { inclusive = true }
-                            }
-                        }
-                    },
+                    onRerunOnboarding = { open(Route.Onboarding) },
                 )
             }
             composable<Route.LevelSettings> { entry ->

@@ -119,19 +119,6 @@ class SettingsViewModel(
 
     fun setRetention(days: Int) = launchUpdate("Setting retention") { it.copy(historyRetentionDays = days) }
 
-    fun resetOnboarding(onDone: () -> Unit) {
-        viewModelScope.launch {
-            try {
-                container.settings.update { it.copy(onboardingDone = false) }
-                onDone()
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                Log.w(TAG, "Resetting onboarding failed: ${e.javaClass.simpleName}")
-            }
-        }
-    }
-
     /** Resolves the level's current channel id off the main thread, then calls [onId] on the main thread. */
     fun resolveChannelId(level: Level, onId: (String) -> Unit) {
         viewModelScope.launch {
