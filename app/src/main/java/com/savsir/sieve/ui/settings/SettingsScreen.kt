@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.BatterySaver
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.NotificationsOff
 import androidx.compose.material.icons.filled.Palette
@@ -44,17 +45,20 @@ fun SettingsScreen(
     onOpenUnmonitored: () -> Unit,
     onOpenIgnored: () -> Unit,
     onOpenSensitiveAccess: () -> Unit,
+    onOpenBackground: () -> Unit,
     onOpenData: () -> Unit,
     onRerunOnboarding: () -> Unit,
     onOpenAbout: () -> Unit,
 ) {
     val sensitiveAccess by viewModel.sensitiveAccess.collectAsStateWithLifecycle()
+    val batteryExempt by viewModel.batteryExempt.collectAsStateWithLifecycle()
     val snackbarHost = remember { SnackbarHostState() }
     SettingsEvents(viewModel.events, snackbarHost)
 
-    // Shizuku may be started, or the op changed over adb, while we are in the background.
+    // Shizuku may be started, the op changed over adb, or the battery exemption changed, while we are in the background.
     LifecycleResumeEffect(viewModel) {
         viewModel.refreshSensitiveAccess()
+        viewModel.refreshBatteryExempt()
         onPauseOrDispose { }
     }
 
@@ -117,26 +121,37 @@ fun SettingsScreen(
 
             SectionHeader(stringResource(R.string.settings_group_app))
             LinkItem(
+                icon = Icons.Filled.BatterySaver,
+                title = stringResource(R.string.settings_background_title),
+                body = stringResource(
+                    if (batteryExempt) R.string.settings_background_exempt
+                    else R.string.settings_background_not_exempt,
+                ),
+                index = 0,
+                count = 4,
+                onClick = onOpenBackground,
+            )
+            LinkItem(
                 icon = Icons.Filled.Storage,
                 title = stringResource(R.string.settings_data_title),
                 body = stringResource(R.string.settings_data_body),
-                index = 0,
-                count = 3,
+                index = 1,
+                count = 4,
                 onClick = onOpenData,
             )
             LinkItem(
                 icon = Icons.Filled.RestartAlt,
                 title = stringResource(R.string.settings_onboarding_title),
                 body = stringResource(R.string.settings_onboarding_body),
-                index = 1,
-                count = 3,
+                index = 2,
+                count = 4,
                 onClick = onRerunOnboarding,
             )
             LinkItem(
                 icon = Icons.Filled.Info,
                 title = stringResource(R.string.settings_about_title),
-                index = 2,
-                count = 3,
+                index = 3,
+                count = 4,
                 onClick = onOpenAbout,
             )
         }

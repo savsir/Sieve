@@ -70,6 +70,7 @@ import com.savsir.sieve.ui.rules.RuleEditViewModel
 import com.savsir.sieve.ui.rules.RulesScreen
 import com.savsir.sieve.ui.rules.RulesViewModel
 import com.savsir.sieve.ui.settings.AboutScreen
+import com.savsir.sieve.ui.settings.BackgroundScreen
 import com.savsir.sieve.ui.settings.DataSettingsScreen
 import com.savsir.sieve.ui.settings.IgnoredAppsScreen
 import com.savsir.sieve.ui.settings.LevelSettingsScreen
@@ -113,6 +114,8 @@ sealed interface Route {
 
     @Serializable data object SensitiveAccess : Route
 
+    @Serializable data object Background : Route
+
     @Serializable data object DataSettings : Route
 
     @Serializable data object About : Route
@@ -140,6 +143,7 @@ private fun NavBackStackEntry.isDetail(): Boolean =
         destination.hasRoute<Route.UnmonitoredApps>() ||
         destination.hasRoute<Route.IgnoredApps>() ||
         destination.hasRoute<Route.SensitiveAccess>() ||
+        destination.hasRoute<Route.Background>() ||
         destination.hasRoute<Route.DataSettings>() ||
         destination.hasRoute<Route.About>()
 
@@ -339,6 +343,7 @@ fun SieveNavHost() {
                     onOpenUnmonitored = { open(Route.UnmonitoredApps) },
                     onOpenIgnored = { open(Route.IgnoredApps) },
                     onOpenSensitiveAccess = { open(Route.SensitiveAccess) },
+                    onOpenBackground = { open(Route.Background) },
                     onOpenData = { open(Route.DataSettings) },
                     onOpenAbout = { open(Route.About) },
                     onRerunOnboarding = { open(Route.Onboarding) },
@@ -355,6 +360,10 @@ fun SieveNavHost() {
             composable<Route.SensitiveAccess> { entry ->
                 val vm = settingsViewModel(navController, entry, app)
                 DetailScreen { SensitiveAccessScreen(viewModel = vm, onBack = { navController.popBackStack() }) }
+            }
+            composable<Route.Background> { entry ->
+                val vm = settingsViewModel(navController, entry, app)
+                DetailScreen { BackgroundScreen(viewModel = vm, onBack = { navController.popBackStack() }) }
             }
             composable<Route.DataSettings> { entry ->
                 val vm = settingsViewModel(navController, entry, app)

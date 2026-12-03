@@ -14,6 +14,7 @@ import com.savsir.sieve.notify.ChannelManager
 import com.savsir.sieve.service.AppInfoCache
 import com.savsir.sieve.service.GrantResult
 import com.savsir.sieve.service.SensitiveAccessStatus
+import com.savsir.sieve.ui.onboarding.readPermissions
 import com.savsir.sieve.ui.rules.AppEntry
 import java.io.IOException
 import kotlin.coroutines.cancellation.CancellationException
@@ -23,6 +24,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.receiveAsFlow
@@ -76,6 +78,13 @@ class SettingsViewModel(
     val sensitiveAccess: StateFlow<SensitiveAccessStatus> = container.sensitiveAccess.status
 
     fun refreshSensitiveAccess() = container.sensitiveAccess.refresh()
+
+    private val _batteryExempt = MutableStateFlow(readPermissions(app).batteryExempt)
+    val batteryExempt: StateFlow<Boolean> = _batteryExempt.asStateFlow()
+
+    fun refreshBatteryExempt() {
+        _batteryExempt.value = readPermissions(app).batteryExempt
+    }
 
     fun setShizukuAutoGrant(enabled: Boolean) {
         viewModelScope.launch {

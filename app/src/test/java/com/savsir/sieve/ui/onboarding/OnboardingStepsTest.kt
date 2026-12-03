@@ -32,7 +32,20 @@ class OnboardingStepsTest {
 
     @Test
     fun api34StepsInOrder() {
-        assertEquals(OnboardingStep.entries.toList(), applicableSteps(snap(34)))
+        assertEquals(OnboardingStep.entries.toList(), applicableSteps(snap(34).copy(maker = PhoneMaker.XIAOMI)))
+    }
+
+    @Test
+    fun makerStepOnlyOnKnownMakers() {
+        assertFalse(OnboardingStep.PHONE_MAKER in applicableSteps(snap(34)))
+        assertTrue(OnboardingStep.PHONE_MAKER in applicableSteps(snap(34).copy(maker = PhoneMaker.SAMSUNG)))
+    }
+
+    @Test
+    fun makerStepNeedsConfirmationEvenWhenBatteryExempt() {
+        val p = snap(34).copy(batteryExempt = true, maker = PhoneMaker.HONOR)
+        assertFalse(isDone(OnboardingStep.PHONE_MAKER, p, false))
+        assertTrue(isDone(OnboardingStep.PHONE_MAKER, p, false, makerConfirmed = true))
     }
 
     @Test

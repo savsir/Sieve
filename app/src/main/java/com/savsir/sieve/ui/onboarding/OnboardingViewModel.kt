@@ -30,6 +30,7 @@ data class OnboardingUiState(
     val presets: List<PresetItem> = emptyList(),
     val selected: Set<String> = emptySet(),
     val skipped: Set<OnboardingStep> = emptySet(),
+    val makerConfirmed: Boolean = false,
 )
 
 class OnboardingViewModel(
@@ -123,6 +124,10 @@ class OnboardingViewModel(
 
     fun skip(step: OnboardingStep) {
         _state.update { it.copy(skipped = it.skipped + step) }
+    }
+
+    fun confirmMaker() {
+        _state.update { it.copy(makerConfirmed = true) }
     }
 
     /** Marks onboarding complete, then runs [onDone] on the main thread. */

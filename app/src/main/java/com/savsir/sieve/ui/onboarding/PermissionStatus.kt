@@ -12,6 +12,7 @@ enum class OnboardingStep {
     POST_NOTIFICATIONS,
     DND_ACCESS,
     BATTERY,
+    PHONE_MAKER,
     PRESETS,
 }
 
@@ -21,6 +22,8 @@ data class PermissionSnapshot(
     val postGranted: Boolean,
     val dndGranted: Boolean,
     val batteryExempt: Boolean,
+    /** Set when the phone's maker has background limits of its own. */
+    val maker: PhoneMaker? = null,
 )
 
 /** Steps to show for [p], in enum (spec) order. Pure, so it is JVM-testable. */
@@ -28,17 +31,25 @@ fun applicableSteps(p: PermissionSnapshot): List<OnboardingStep> = OnboardingSte
     when (step) {
         OnboardingStep.RESTRICTED_SETTINGS -> p.sdk >= 33 && !p.listenerGranted
         OnboardingStep.POST_NOTIFICATIONS -> p.sdk >= 33
+        OnboardingStep.PHONE_MAKER -> p.maker != null
         else -> true
     }
 }
 
-fun isDone(step: OnboardingStep, p: PermissionSnapshot, presetsInstalled: Boolean): Boolean =
+/** [makerConfirmed]: the maker's settings cannot be read, so the user says when they are done. */
+fun isDone(
+    step: OnboardingStep,
+    p: PermissionSnapshot,
+    presetsInstalled: Boolean,
+    makerConfirmed: Boolean = false,
+): Boolean =
     when (step) {
         OnboardingStep.RESTRICTED_SETTINGS -> p.listenerGranted
         OnboardingStep.LISTENER_ACCESS -> p.listenerGranted
         OnboardingStep.POST_NOTIFICATIONS -> p.postGranted
         OnboardingStep.DND_ACCESS -> p.dndGranted
         OnboardingStep.BATTERY -> p.batteryExempt
+        OnboardingStep.PHONE_MAKER -> makerConfirmed
         OnboardingStep.PRESETS -> presetsInstalled
     }
 
@@ -52,5 +63,6 @@ fun readPermissions(context: Context): PermissionSnapshot {
         postGranted = NotificationManagerCompat.from(ctx).areNotificationsEnabled(),
         dndGranted = nm.isNotificationPolicyAccessGranted,
         batteryExempt = pm.isIgnoringBatteryOptimizations(ctx.packageName),
+        maker = currentPhoneMaker,
     )
 }

@@ -98,6 +98,11 @@ Cihazlar: **P** = Pixel/AOSP, **S** = Samsung (One UI), **X** = Xiaomi (HyperOS/
 3. Beklenen: servis bağlı değilse ana ekran önce "Dinleyici bağlı değil" uyarısını gösterir, sonra kendiliğinden çalışır duruma geçer. Test SMS'i işlenir.
 4. Bağlanmıyorsa `adb logcat | grep -iE "iaware|Unable to bind"` çıktısını Bulgular'a yazın.
 
+### 15. Üreticiye özel arka plan ayarları
+1. Samsung, Xiaomi ve varsa Honor/Huawei, Oppo, Vivo cihazda kurulumdaki **Bu telefonun arka plan sınırları** adımını ve Ayarlar > **Arka planda çalışma** sayfasını açın.
+2. Beklenen: yalnızca o üreticinin ipucu görünür; **Ayarları aç** ilgili üretici sayfasını, bulunamazsa Uygulama bilgisi'ni açar, çökme olmaz. İpucundaki yol cihazdakiyle uyuşmuyorsa Bulgular'a yazın.
+3. Pixel'de üretici adımı ve bölümü görünmez.
+
 ## Bulgular
 
 Cihaz, Android sürümü ve ilgili madde ile birlikte yazın.

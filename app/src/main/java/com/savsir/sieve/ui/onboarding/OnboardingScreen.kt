@@ -101,7 +101,7 @@ fun OnboardingScreen(viewModel: OnboardingViewModel, onFinished: () -> Unit) {
             return@Scaffold
         }
         val steps = applicableSteps(permissions)
-        val handled = steps.count { isDone(it, permissions, state.presetsInstalled) || it in state.skipped }
+        val handled = steps.count { isDone(it, permissions, state.presetsInstalled, state.makerConfirmed) || it in state.skipped }
         val progress by animateFloatAsState(
             targetValue = if (steps.isEmpty()) 1f else handled.toFloat() / steps.size,
             animationSpec = MaterialTheme.motionScheme.slowEffectsSpec(),
@@ -128,7 +128,7 @@ fun OnboardingScreen(viewModel: OnboardingViewModel, onFinished: () -> Unit) {
                 )
             }
             itemsIndexed(steps, key = { _, step -> step.name }) { i, step ->
-                val done = isDone(step, permissions, state.presetsInstalled)
+                val done = isDone(step, permissions, state.presetsInstalled, state.makerConfirmed)
                 val status = when {
                     done -> StepStatus.DONE
                     step in state.skipped -> StepStatus.SKIPPED
@@ -179,6 +179,7 @@ private fun stepTitle(step: OnboardingStep): Int = when (step) {
     OnboardingStep.POST_NOTIFICATIONS -> R.string.onboarding_step_post_title
     OnboardingStep.DND_ACCESS -> R.string.onboarding_step_dnd_title
     OnboardingStep.BATTERY -> R.string.onboarding_step_battery_title
+    OnboardingStep.PHONE_MAKER -> R.string.onboarding_step_maker_title
     OnboardingStep.PRESETS -> R.string.onboarding_step_presets_title
 }
 
@@ -326,35 +327,22 @@ private fun StepBody(step: OnboardingStep, state: OnboardingUiState, vm: Onboard
             ) { Text(stringResource(R.string.onboarding_open_settings)) }
         }
         OnboardingStep.BATTERY -> {
-            var hintsOpen by rememberSaveable { mutableStateOf(false) }
             Text(stringResource(R.string.onboarding_step_battery_body), style = MaterialTheme.typography.bodyMedium)
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(
-                    onClick = {
-                        startSafely(
-                            context,
-                            Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:${context.packageName}")),
-                            Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS),
-                            appDetailsIntent(context),
-                            generalSettingsIntent(),
-                        )
-                    },
-                    shapes = ButtonDefaults.shapes(),
-                ) { Text(stringResource(R.string.onboarding_grant)) }
-                FilledTonalButton(onClick = { hintsOpen = !hintsOpen }, shapes = ButtonDefaults.shapes()) {
-                    Text(stringResource(R.string.onboarding_battery_oem_toggle))
-                }
+            Button(onClick = { openBatteryExemption(context) }, shapes = ButtonDefaults.shapes()) {
+                Text(stringResource(R.string.onboarding_grant))
             }
-            AnimatedVisibility(visible = hintsOpen) {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf(
-                        R.string.onboarding_oem_honor,
-                        R.string.onboarding_oem_xiaomi,
-                        R.string.onboarding_oem_huawei,
-                        R.string.onboarding_oem_oppo,
-                        R.string.onboarding_oem_samsung,
-                        R.string.onboarding_oem_vivo,
-                    ).forEach { Text(stringResource(it), style = MaterialTheme.typography.bodySmall) }
+        }
+        OnboardingStep.PHONE_MAKER -> state.permissions?.maker?.let { maker ->
+            Text(stringResource(R.string.onboarding_step_maker_body), style = MaterialTheme.typography.bodyMedium)
+            Text(stringResource(maker.tip), style = MaterialTheme.typography.bodyMedium)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(onClick = { openMakerSettings(context, maker) }, shapes = ButtonDefaults.shapes()) {
+                    Text(stringResource(R.string.onboarding_open_settings))
+                }
+                if (!state.makerConfirmed) {
+                    FilledTonalButton(onClick = vm::confirmMaker, shapes = ButtonDefaults.shapes()) {
+                        Text(stringResource(R.string.onboarding_maker_confirm))
+                    }
                 }
             }
         }
@@ -440,7 +428,7 @@ internal fun listenerIntent(context: Context): Intent =
         Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)
     }
 
-/** Starts the first intent that resolves; later ones are fallbacks. */
+/** Starts the first intent that resolves and that we may start; later ones are fallbacks. */
 internal fun startSafely(context: Context, vararg intents: Intent) {
     for (intent in intents) {
         try {
@@ -448,6 +436,8 @@ internal fun startSafely(context: Context, vararg intents: Intent) {
             return
         } catch (e: ActivityNotFoundException) {
             // try the next fallback
+        } catch (e: SecurityException) {
+            // a page its maker keeps to itself; try the next fallback
         }
     }
 }
