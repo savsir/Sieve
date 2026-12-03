@@ -12,6 +12,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.NotificationsOff
 import androidx.compose.material.icons.filled.Palette
+import androidx.compose.material.icons.filled.PlaylistRemove
 import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material.icons.filled.Storage
 import androidx.compose.material.icons.filled.VisibilityOff
@@ -41,6 +42,7 @@ fun SettingsScreen(
     viewModel: SettingsViewModel,
     onOpenLevels: () -> Unit,
     onOpenUnmonitored: () -> Unit,
+    onOpenIgnored: () -> Unit,
     onOpenSensitiveAccess: () -> Unit,
     onOpenData: () -> Unit,
     onRerunOnboarding: () -> Unit,
@@ -73,7 +75,7 @@ fun SettingsScreen(
                 .padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap),
         ) {
-            val notificationItems = if (sensitiveAccess.needed) 3 else 2
+            val notificationItems = if (sensitiveAccess.needed) 4 else 3
             SectionHeader(stringResource(R.string.settings_group_notifications))
             LinkItem(
                 icon = Icons.Filled.Palette,
@@ -91,6 +93,14 @@ fun SettingsScreen(
                 count = notificationItems,
                 onClick = onOpenUnmonitored,
             )
+            LinkItem(
+                icon = Icons.Filled.PlaylistRemove,
+                title = stringResource(R.string.settings_ignored_title),
+                body = stringResource(R.string.settings_ignored_body),
+                index = 2,
+                count = notificationItems,
+                onClick = onOpenIgnored,
+            )
             if (sensitiveAccess.needed) {
                 LinkItem(
                     icon = Icons.Filled.VisibilityOff,
@@ -99,7 +109,7 @@ fun SettingsScreen(
                         if (sensitiveAccess.granted) R.string.settings_sensitive_status_granted
                         else R.string.settings_sensitive_status_hidden,
                     ),
-                    index = 2,
+                    index = 3,
                     count = notificationItems,
                     onClick = onOpenSensitiveAccess,
                 )

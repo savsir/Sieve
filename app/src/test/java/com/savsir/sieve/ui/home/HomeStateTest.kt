@@ -26,7 +26,7 @@ class HomeStateTest {
 
     @Test
     fun disconnectedShowsWarning() {
-        val s = buildHomeState(ListenerStatus(false, 1_000L), perms(), today, emptyList())
+        val s = buildHomeState(ListenerStatus(false, 1_000L), perms(), today)
         assertFalse(s.listenerOk)
         assertEquals(listOf(HomeWarning.LISTENER_DISCONNECTED), s.warnings)
         assertEquals(1_000L, s.lastConnectedAt)
@@ -34,27 +34,27 @@ class HomeStateTest {
 
     @Test
     fun missingListenerPermissionShowsPermissionWarningOnly() {
-        val s = buildHomeState(ListenerStatus(false, null), perms(listener = false), today, emptyList())
+        val s = buildHomeState(ListenerStatus(false, null), perms(listener = false), today)
         assertFalse(s.listenerOk)
         assertEquals(listOf(HomeWarning.LISTENER_PERMISSION_MISSING), s.warnings)
     }
 
     @Test
     fun missingDndShowsWarning() {
-        val s = buildHomeState(connected, perms(dnd = false), today, emptyList())
+        val s = buildHomeState(connected, perms(dnd = false), today)
         assertTrue(s.listenerOk)
         assertEquals(listOf(HomeWarning.DND_MISSING), s.warnings)
     }
 
     @Test
     fun missingPostShowsWarning() {
-        val s = buildHomeState(connected, perms(post = false), today, emptyList())
+        val s = buildHomeState(connected, perms(post = false), today)
         assertEquals(listOf(HomeWarning.POST_PERMISSION_MISSING), s.warnings)
     }
 
     @Test
     fun allGoodNoWarnings() {
-        val s = buildHomeState(connected, perms(), today, emptyList())
+        val s = buildHomeState(connected, perms(), today)
         assertTrue(s.listenerOk)
         assertTrue(s.warnings.isEmpty())
         assertEquals(today, s.today)

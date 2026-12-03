@@ -18,6 +18,8 @@ data class Settings(
     val historyRetentionDays: Int = 7,
     val levelColors: Map<Level, Int> = LevelColors.DEFAULT,
     val unmonitoredPackages: Set<String> = emptySet(),
+    /** Left out of the noisiest apps on the home screen; their notifications are handled as usual. */
+    val ignoredNoisyPackages: Set<String> = emptySet(),
     val onboardingDone: Boolean = false,
     val criticalChannelVersion: Int = 1,
     /** Whether DND access was granted when the current critical channel was created (R9). */
@@ -36,6 +38,7 @@ class SettingsRepository(private val store: DataStore<Preferences>) {
     private object Keys {
         val retentionDays = intPreferencesKey("history_retention_days")
         val unmonitored = stringSetPreferencesKey("unmonitored_packages")
+        val ignoredNoisy = stringSetPreferencesKey("ignored_noisy_packages")
         val onboardingDone = booleanPreferencesKey("onboarding_done")
         val criticalChannelVersion = intPreferencesKey("critical_channel_version")
         val criticalChannelCreatedWithDnd = booleanPreferencesKey("critical_channel_created_with_dnd")
@@ -52,6 +55,7 @@ class SettingsRepository(private val store: DataStore<Preferences>) {
             historyRetentionDays = this[Keys.retentionDays] ?: d.historyRetentionDays,
             levelColors = Level.values().associateWith { this[Keys.color(it)] ?: d.levelColors.getValue(it) },
             unmonitoredPackages = this[Keys.unmonitored] ?: d.unmonitoredPackages,
+            ignoredNoisyPackages = this[Keys.ignoredNoisy] ?: d.ignoredNoisyPackages,
             onboardingDone = this[Keys.onboardingDone] ?: d.onboardingDone,
             criticalChannelVersion = this[Keys.criticalChannelVersion] ?: d.criticalChannelVersion,
             criticalChannelCreatedWithDnd = this[Keys.criticalChannelCreatedWithDnd] ?: d.criticalChannelCreatedWithDnd,
@@ -76,6 +80,7 @@ class SettingsRepository(private val store: DataStore<Preferences>) {
                 p[Keys.color(level)] = c
             }
             p[Keys.unmonitored] = next.unmonitoredPackages
+            p[Keys.ignoredNoisy] = next.ignoredNoisyPackages
             p[Keys.onboardingDone] = next.onboardingDone
             p[Keys.criticalChannelVersion] = next.criticalChannelVersion
             p[Keys.criticalChannelCreatedWithDnd] = next.criticalChannelCreatedWithDnd

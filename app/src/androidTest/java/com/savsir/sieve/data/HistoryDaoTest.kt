@@ -7,6 +7,7 @@ import com.savsir.sieve.core.model.Decision
 import com.savsir.sieve.core.model.DecisionKind
 import com.savsir.sieve.core.model.Level
 import com.savsir.sieve.core.model.NotificationSnapshot
+import com.savsir.sieve.data.history.AppDecisionCount
 import com.savsir.sieve.data.history.HistoryDatabase
 import com.savsir.sieve.data.history.HistoryRepository
 import kotlinx.coroutines.flow.first
@@ -50,6 +51,26 @@ class HistoryDaoTest {
         repo.insert(snap("b", 10), prio)
         val counts = repo.countsSince(50).first()
         assertEquals(mapOf(DecisionKind.BLOCKED to 2, DecisionKind.PRIORITIZED to 1), counts)
+    }
+
+    @Test
+    fun appCountsGroupByAppAndCountImportant() = runTest {
+        repo.insert(snap("a", 10), block)
+        repo.insert(snap("a", 100), block)
+        repo.insert(snap("a", 200), block)
+        repo.insert(snap("b", 300), block)
+        repo.setFeedback(repo.insert(snap("a", 400), block), important = true)
+        repo.setFeedback(repo.insert(snap("b", 500), block), important = false)
+        repo.insert(snap("b", 600), prio)
+        val counts = repo.appCountsSince(50).first()
+        assertEquals(
+            setOf(
+                AppDecisionCount("a", "a", DecisionKind.BLOCKED, c = 3, important = 1),
+                AppDecisionCount("b", "b", DecisionKind.BLOCKED, c = 2, important = 0),
+                AppDecisionCount("b", "b", DecisionKind.PRIORITIZED, c = 1, important = 0),
+            ),
+            counts.toSet(),
+        )
     }
 
     @Test

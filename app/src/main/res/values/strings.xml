@@ -82,9 +82,29 @@
     <string name="home_tile_prioritized">Prioritized</string>
     <string name="home_tile_blocked">Blocked</string>
     <string name="home_tile_stacked">Stacked</string>
-    <string name="home_recent_title">History</string>
-    <string name="home_see_all">See all</string>
-    <string name="home_recent_empty">No notifications recorded yet.</string>
+    <plurals name="home_weekly_title">
+        <item quantity="one">Last %1$d day</item>
+        <item quantity="other">Last %1$d days</item>
+    </plurals>
+    <plurals name="home_weekly_filtered">
+        <item quantity="one">%1$d notification filtered</item>
+        <item quantity="other">%1$d notifications filtered</item>
+    </plurals>
+    <string name="home_weekly_prioritized">%1$d prioritized</string>
+    <string name="home_weekly_blocked">%1$d blocked</string>
+    <string name="home_weekly_stacked">%1$d stacked</string>
+    <string name="home_weekly_throttled">%1$d throttled</string>
+    <string name="home_weekly_none">Nothing has been filtered out yet.</string>
+    <string name="home_weekly_ignore_desc">Ignore %1$s</string>
+    <string name="home_weekly_ignored">This app will no longer be listed here</string>
+    <string name="home_weekly_top_apps">Noisiest apps</string>
+    <plurals name="home_weekly_app_total">
+        <item quantity="one">%1$d notification</item>
+        <item quantity="other">%1$d notifications</item>
+    </plurals>
+    <string name="home_weekly_app_quieted">%1$d quieted</string>
+    <string name="home_weekly_quiet">Quiet</string>
+    <string name="home_weekly_quiet_desc">Create a rule to quiet %1$s</string>
 
     <string name="decision_prioritized">Prioritized</string>
     <string name="decision_blocked">Blocked</string>
@@ -247,6 +267,12 @@
         <item quantity="one">%1$d duplicate skipped</item>
         <item quantity="other">%1$d duplicates skipped</item>
     </plurals>
+    <string name="settings_ignored_title">Apps hidden from the summary</string>
+    <string name="settings_ignored_body">Left out of the noisiest apps on the home screen.</string>
+    <string name="settings_ignored_hint">These apps are not listed among the noisiest apps. Their notifications are still handled by your rules.</string>
+    <string name="settings_ignored_empty">No hidden apps. Tap ✕ next to a noisy app on the home screen to hide it.</string>
+    <string name="settings_ignored_restore">Restore</string>
+    <string name="settings_ignored_restore_desc">Show %1$s in the summary again</string>
     <string name="settings_unmonitored_title">Unmonitored apps</string>
     <string name="settings_unmonitored_body">Notifications from these apps are ignored.</string>
     <string name="settings_unmonitored_search">Search apps</string>

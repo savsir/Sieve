@@ -19,6 +19,8 @@ class HistoryRepository(private val dao: HistoryDao) {
     fun countsSince(since: Long): Flow<Map<DecisionKind, Int>> =
         dao.countsSince(since).map { rows -> rows.associate { it.decision to it.c } }
 
+    fun appCountsSince(since: Long): Flow<List<AppDecisionCount>> = dao.appCountsSince(since)
+
     fun packages(): Flow<List<String>> = dao.observePackages()
 
     suspend fun insert(snapshot: NotificationSnapshot, d: Decision): Long {

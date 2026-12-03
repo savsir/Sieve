@@ -71,6 +71,7 @@ import com.savsir.sieve.ui.rules.RulesScreen
 import com.savsir.sieve.ui.rules.RulesViewModel
 import com.savsir.sieve.ui.settings.AboutScreen
 import com.savsir.sieve.ui.settings.DataSettingsScreen
+import com.savsir.sieve.ui.settings.IgnoredAppsScreen
 import com.savsir.sieve.ui.settings.LevelSettingsScreen
 import com.savsir.sieve.ui.settings.SensitiveAccessScreen
 import com.savsir.sieve.ui.settings.SettingsScreen
@@ -98,6 +99,8 @@ sealed interface Route {
         val prefillPackage: String? = null,
         val prefillTitle: String? = null,
         val prefillSender: String? = null,
+        val prefillName: String? = null,
+        val prefillStack: Boolean = false,
     ) : Route
 
     @Serializable data object Settings : Route
@@ -105,6 +108,8 @@ sealed interface Route {
     @Serializable data object LevelSettings : Route
 
     @Serializable data object UnmonitoredApps : Route
+
+    @Serializable data object IgnoredApps : Route
 
     @Serializable data object SensitiveAccess : Route
 
@@ -133,6 +138,7 @@ private fun NavBackStackEntry.isDetail(): Boolean =
         destination.hasRoute<Route.PresetRules>() ||
         destination.hasRoute<Route.LevelSettings>() ||
         destination.hasRoute<Route.UnmonitoredApps>() ||
+        destination.hasRoute<Route.IgnoredApps>() ||
         destination.hasRoute<Route.SensitiveAccess>() ||
         destination.hasRoute<Route.DataSettings>() ||
         destination.hasRoute<Route.About>()
@@ -254,12 +260,10 @@ fun SieveNavHost() {
                 )
                 HomeScreen(
                     viewModel = vm,
-                    onOpenHistory = {
-                        navController.navigate(Route.History) {
-                            popUpTo<Route.Home> { saveState = true }
-                            launchSingleTop = true
-                            restoreState = true
-                        }
+                    onQuietApp = { pkg, ruleName ->
+                        navController.navigate(
+                            Route.RuleEdit(id = 0, prefillPackage = pkg, prefillName = ruleName, prefillStack = true)
+                        ) { launchSingleTop = true }
                     },
                 )
             }
@@ -316,6 +320,8 @@ fun SieveNavHost() {
                                 route.prefillPackage,
                                 route.prefillTitle,
                                 route.prefillSender,
+                                route.prefillName,
+                                route.prefillStack,
                             )
                         }
                     },
@@ -331,6 +337,7 @@ fun SieveNavHost() {
                     viewModel = vm,
                     onOpenLevels = { open(Route.LevelSettings) },
                     onOpenUnmonitored = { open(Route.UnmonitoredApps) },
+                    onOpenIgnored = { open(Route.IgnoredApps) },
                     onOpenSensitiveAccess = { open(Route.SensitiveAccess) },
                     onOpenData = { open(Route.DataSettings) },
                     onOpenAbout = { open(Route.About) },
@@ -340,6 +347,10 @@ fun SieveNavHost() {
             composable<Route.LevelSettings> { entry ->
                 val vm = settingsViewModel(navController, entry, app)
                 DetailScreen { LevelSettingsScreen(viewModel = vm, onBack = { navController.popBackStack() }) }
+            }
+            composable<Route.IgnoredApps> { entry ->
+                val vm = settingsViewModel(navController, entry, app)
+                DetailScreen { IgnoredAppsScreen(viewModel = vm, onBack = { navController.popBackStack() }) }
             }
             composable<Route.SensitiveAccess> { entry ->
                 val vm = settingsViewModel(navController, entry, app)

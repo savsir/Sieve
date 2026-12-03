@@ -62,6 +62,7 @@ class SettingsViewModel(
     private val container: AppContainer,
     private val app: Application,
 ) : ViewModel() {
+    val appInfo = AppInfoCache(app.packageManager)
 
     /** Null until the first read. Read eagerly so the pages below the settings list open without a loading state. */
     val settings: StateFlow<Settings?> = container.settings.settings
@@ -116,6 +117,8 @@ class SettingsViewModel(
 
     fun resetColors() = launchUpdate("Resetting colors") { it.copy(levelColors = LevelColors.DEFAULT) }
 
+    fun restoreIgnoredApp(pkg: String) =
+        launchUpdate("Restoring app") { it.copy(ignoredNoisyPackages = it.ignoredNoisyPackages - pkg) }
 
     fun setRetention(days: Int) = launchUpdate("Setting retention") { it.copy(historyRetentionDays = days) }
 

@@ -82,9 +82,29 @@
     <string name="home_tile_prioritized">Öne çıkan</string>
     <string name="home_tile_blocked">Engellenen</string>
     <string name="home_tile_stacked">Gruplanan</string>
-    <string name="home_recent_title">Geçmiş</string>
-    <string name="home_see_all">Tümü</string>
-    <string name="home_recent_empty">Henüz kayıtlı bildirim yok.</string>
+    <plurals name="home_weekly_title">
+        <item quantity="one">Son %1$d gün</item>
+        <item quantity="other">Son %1$d gün</item>
+    </plurals>
+    <plurals name="home_weekly_filtered">
+        <item quantity="one">%1$d bildirim süzüldü</item>
+        <item quantity="other">%1$d bildirim süzüldü</item>
+    </plurals>
+    <string name="home_weekly_prioritized">%1$d öne çıkarıldı</string>
+    <string name="home_weekly_blocked">%1$d engellendi</string>
+    <string name="home_weekly_stacked">%1$d gruplandı</string>
+    <string name="home_weekly_throttled">%1$d sınırlandı</string>
+    <string name="home_weekly_none">Henüz süzülen bildirim yok.</string>
+    <string name="home_weekly_ignore_desc">%1$s uygulamasını yoksay</string>
+    <string name="home_weekly_ignored">Bu uygulama artık burada listelenmeyecek</string>
+    <string name="home_weekly_top_apps">En gürültülü uygulamalar</string>
+    <plurals name="home_weekly_app_total">
+        <item quantity="one">%1$d bildirim</item>
+        <item quantity="other">%1$d bildirim</item>
+    </plurals>
+    <string name="home_weekly_app_quieted">%1$d susturuldu</string>
+    <string name="home_weekly_quiet">Sustur</string>
+    <string name="home_weekly_quiet_desc">%1$s uygulamasını susturmak için kural oluştur</string>
 
     <string name="decision_prioritized">Öne çıkarıldı</string>
     <string name="decision_blocked">Engellendi</string>
@@ -247,6 +267,12 @@
         <item quantity="one">%1$d yinelenen atlandı</item>
         <item quantity="other">%1$d yinelenen atlandı</item>
     </plurals>
+    <string name="settings_ignored_title">Özette gizlenen uygulamalar</string>
+    <string name="settings_ignored_body">Ana sayfadaki en gürültülü uygulamalar listesinde gösterilmez.</string>
+    <string name="settings_ignored_hint">Bu uygulamalar en gürültülüler arasında listelenmez. Bildirimleri kurallarınıza göre işlenmeye devam eder.</string>
+    <string name="settings_ignored_empty">Gizlenen uygulama yok. Gizlemek için ana sayfada gürültülü bir uygulamanın yanındaki ✕ düğmesine dokunun.</string>
+    <string name="settings_ignored_restore">Geri getir</string>
+    <string name="settings_ignored_restore_desc">%1$s uygulamasını özette yeniden göster</string>
     <string name="settings_unmonitored_title">İzlenmeyen uygulamalar</string>
     <string name="settings_unmonitored_body">Bu uygulamaların bildirimleri yok sayılır.</string>
     <string name="settings_unmonitored_search">Uygulama ara</string>

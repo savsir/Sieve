@@ -12,6 +12,15 @@ data class DecisionCount(
     @ColumnInfo(name = "c") val c: Int,
 )
 
+data class AppDecisionCount(
+    val packageName: String,
+    val appLabel: String,
+    val decision: DecisionKind,
+    @ColumnInfo(name = "c") val c: Int,
+    /** How many of [c] the user marked as important. */
+    val important: Int = 0,
+)
+
 @Dao
 interface HistoryDao {
     @Insert
@@ -26,6 +35,13 @@ interface HistoryDao {
 
     @Query("SELECT decision, COUNT(*) AS c FROM history WHERE postedAt >= :since GROUP BY decision")
     fun countsSince(since: Long): Flow<List<DecisionCount>>
+
+    @Query(
+        "SELECT packageName, MAX(appLabel) AS appLabel, decision, COUNT(*) AS c, " +
+            "SUM(CASE WHEN feedback = 1 THEN 1 ELSE 0 END) AS important FROM history " +
+            "WHERE postedAt >= :since GROUP BY packageName, decision"
+    )
+    fun appCountsSince(since: Long): Flow<List<AppDecisionCount>>
 
     @Query("SELECT DISTINCT packageName FROM history ORDER BY packageName")
     fun observePackages(): Flow<List<String>>

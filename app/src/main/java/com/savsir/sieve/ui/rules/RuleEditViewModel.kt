@@ -168,6 +168,9 @@ class RuleEditViewModel(
     prefillPackage: String?,
     prefillTitle: String?,
     prefillSender: String?,
+    prefillName: String? = null,
+    /** Starts a new rule as "stack" instead of the default "prioritize". */
+    prefillStack: Boolean = false,
 ) : ViewModel() {
     val appInfo = AppInfoCache(app.packageManager)
 
@@ -219,6 +222,8 @@ class RuleEditViewModel(
             val titleCond = prefillTitle?.takeIf { it.isNotBlank() }
             val senderCond = prefillSender?.takeIf { it.isNotBlank() }
             val initial = RuleForm(
+                name = prefillName.orEmpty(),
+                action = if (prefillStack) RuleAction.STACK else RuleAction.PRIORITIZE,
                 packages = setOfNotNull(prefillPackage?.takeIf { it.isNotBlank() }),
                 titlePattern = titleCond.orEmpty(),
                 senderPattern = senderCond.orEmpty(),

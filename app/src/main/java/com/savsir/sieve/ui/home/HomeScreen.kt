@@ -28,11 +28,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Block
 import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.FilterAlt
 import androidx.compose.material.icons.filled.Layers
 import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.PriorityHigh
@@ -41,26 +41,35 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.ListItemDefaults
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SegmentedListItem
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
@@ -70,30 +79,32 @@ import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.savsir.sieve.R
 import com.savsir.sieve.core.model.DecisionKind
-import com.savsir.sieve.core.model.Level
-import com.savsir.sieve.data.history.HistoryRecord
 import com.savsir.sieve.service.AppInfoCache
 import com.savsir.sieve.ui.components.AppIcon
-import com.savsir.sieve.ui.components.DecisionBadge
-import com.savsir.sieve.ui.components.EmptyState
 import com.savsir.sieve.ui.components.SectionHeader
+import com.savsir.sieve.ui.components.SegmentCard
 import com.savsir.sieve.ui.components.ShapedIcon
 import com.savsir.sieve.ui.components.SieveTopBar
 import com.savsir.sieve.ui.components.pageColor
 import com.savsir.sieve.ui.components.segmentColor
-import com.savsir.sieve.ui.components.segmentColors
-import com.savsir.sieve.ui.history.relativeTime
 import com.savsir.sieve.ui.onboarding.appDetailsIntent
 import com.savsir.sieve.ui.onboarding.appNotificationSettingsIntent
 import com.savsir.sieve.ui.onboarding.generalSettingsIntent
 import com.savsir.sieve.ui.onboarding.listenerIntent
 import com.savsir.sieve.ui.onboarding.startSafely
+import kotlinx.coroutines.flow.collectLatest
 
 @Composable
-fun HomeScreen(viewModel: HomeViewModel, onOpenHistory: () -> Unit) {
+fun HomeScreen(
+    viewModel: HomeViewModel,
+    /** Opens a new rule for the package, with the given rule name filled in. */
+    onQuietApp: (packageName: String, ruleName: String) -> Unit,
+) {
     val state by viewModel.state.collectAsStateWithLifecycle()
-    val levelColors by viewModel.levelColors.collectAsStateWithLifecycle()
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { viewModel.refresh() }
+
+    val snackbarHost = remember { SnackbarHostState() }
+    IgnoredAppSnackbar(viewModel, snackbarHost)
 
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
     Scaffold(
@@ -102,6 +113,7 @@ fun HomeScreen(viewModel: HomeViewModel, onOpenHistory: () -> Unit) {
             SieveTopBar(title = stringResource(R.string.app_name), scrollBehavior = scrollBehavior)
         },
         containerColor = pageColor,
+        snackbarHost = { SnackbarHost(snackbarHost) },
     ) { padding ->
         val s = state
         if (s == null) {
@@ -119,44 +131,44 @@ fun HomeScreen(viewModel: HomeViewModel, onOpenHistory: () -> Unit) {
                 top = padding.calculateTopPadding() + 8.dp,
                 bottom = padding.calculateBottomPadding() + 24.dp,
             ),
-            // The recent rows form one segmented group; the blocks above bring their own spacing.
-            verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap),
         ) {
             item(key = "status") { StatusCard(s, context, Modifier.padding(bottom = BLOCK_GAP)) }
             items(s.warnings.filter { it.isSecondary() }, key = { it.name }) { w ->
                 WarningCard(w, context, Modifier.animateItem().padding(bottom = BLOCK_GAP))
             }
             item(key = "tiles") { StatTiles(s.today) }
-            item(key = "recent_header") {
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
-                    SectionHeader(stringResource(R.string.home_recent_title), Modifier.weight(1f))
-                    TextButton(onClick = onOpenHistory, shapes = ButtonDefaults.shapes()) {
-                        Text(stringResource(R.string.home_see_all))
+            s.weekly?.let { weekly ->
+                item(key = "weekly") {
+                    Column(Modifier.animateItem()) {
+                        SectionHeader(pluralStringResource(R.plurals.home_weekly_title, weekly.days, weekly.days))
+                        WeeklyCard(weekly, viewModel.appInfo, onQuietApp, viewModel::ignoreApp)
                     }
-                }
-            }
-            if (s.recent.isEmpty()) {
-                item(key = "recent_empty") {
-                    EmptyState(Icons.Filled.History, stringResource(R.string.home_recent_empty))
-                }
-            } else {
-                itemsIndexed(s.recent, key = { _, r -> r.id }) { i, r ->
-                    RecentRow(
-                        r = r,
-                        index = i,
-                        count = s.recent.size,
-                        appInfo = viewModel.appInfo,
-                        levelColors = levelColors,
-                        onClick = onOpenHistory,
-                        modifier = Modifier.animateItem(),
-                    )
                 }
             }
         }
     }
 }
 
-private val BLOCK_GAP = 10.dp
+private val BLOCK_GAP = 12.dp
+
+/** Offers undo after an app was taken off the noisiest apps; a newer one replaces the snackbar. */
+@Composable
+private fun IgnoredAppSnackbar(viewModel: HomeViewModel, snackbarHost: SnackbarHostState) {
+    val message = stringResource(R.string.home_weekly_ignored)
+    val undoLabel = stringResource(R.string.rules_undo)
+
+    LaunchedEffect(viewModel) {
+        viewModel.ignored.collectLatest { pkg ->
+            val result = snackbarHost.showSnackbar(
+                message = message,
+                actionLabel = undoLabel,
+                withDismissAction = true,
+                duration = SnackbarDuration.Long,
+            )
+            if (result == SnackbarResult.ActionPerformed) viewModel.undoIgnore(pkg)
+        }
+    }
+}
 
 private fun HomeWarning.isSecondary(): Boolean =
     this == HomeWarning.POST_PERMISSION_MISSING || this == HomeWarning.DND_MISSING
@@ -311,37 +323,108 @@ private fun StatTiles(today: Map<DecisionKind, Int>) {
 }
 
 @Composable
-private fun RecentRow(
-    r: HistoryRecord,
-    index: Int,
-    count: Int,
+private fun WeeklyCard(
+    weekly: WeeklySummary,
     appInfo: AppInfoCache,
-    levelColors: Map<Level, Int>,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
+    onQuietApp: (packageName: String, ruleName: String) -> Unit,
+    onIgnoreApp: (packageName: String) -> Unit,
 ) {
-    SegmentedListItem(
-        onClick = onClick,
-        shapes = ListItemDefaults.segmentedShapes(index, count),
-        modifier = modifier,
-        colors = segmentColors(),
-        leadingContent = { AppIcon(r.snapshot.packageName, appInfo, Modifier.size(40.dp)) },
-        trailingContent = { DecisionBadge(r.decision, r.level?.let { levelColors[it] }) },
-        supportingContent = {
-            Column {
-                if (r.snapshot.text.isNotBlank()) {
-                    Text(r.snapshot.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    val muted = MaterialTheme.colorScheme.onSurfaceVariant
+    SegmentCard(shape = MaterialTheme.shapes.extraLarge) {
+        if (weekly.filtered > 0) {
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                ShapedIcon(Icons.Filled.FilterAlt, polygon = MaterialShapes.Cookie9Sided)
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        pluralStringResource(R.plurals.home_weekly_filtered, weekly.filtered, weekly.filtered),
+                        style = MaterialTheme.typography.titleMediumEmphasized,
+                    )
+                    Text(weeklyBreakdown(weekly), style = MaterialTheme.typography.bodySmall, color = muted)
                 }
+            }
+        } else {
+            Text(stringResource(R.string.home_weekly_none), style = MaterialTheme.typography.bodyMedium)
+        }
+        if (weekly.topApps.isNotEmpty()) {
+            Text(
+                stringResource(R.string.home_weekly_top_apps),
+                style = MaterialTheme.typography.labelLarge,
+                color = muted,
+                modifier = Modifier.padding(top = 4.dp),
+            )
+            weekly.topApps.forEach { app ->
+                key(app.packageName) { NoisyAppRow(app, appInfo, onQuietApp, onIgnoreApp) }
+            }
+        }
+    }
+}
+
+/** For example "8 prioritized · 90 blocked", leaving out zeros. */
+@Composable
+private fun weeklyBreakdown(weekly: WeeklySummary): String {
+    val parts = listOf(
+        weekly.prioritized to stringResource(R.string.home_weekly_prioritized, weekly.prioritized),
+        weekly.blocked to stringResource(R.string.home_weekly_blocked, weekly.blocked),
+        weekly.stacked to stringResource(R.string.home_weekly_stacked, weekly.stacked),
+        weekly.throttled to stringResource(R.string.home_weekly_throttled, weekly.throttled),
+    )
+    return parts.filter { (count, _) -> count > 0 }.joinToString(" · ") { (_, text) -> text }
+}
+
+@Composable
+private fun NoisyAppRow(
+    app: NoisyApp,
+    appInfo: AppInfoCache,
+    onQuietApp: (packageName: String, ruleName: String) -> Unit,
+    onIgnoreApp: (packageName: String) -> Unit,
+) {
+    Row(
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        AppIcon(app.packageName, appInfo, Modifier.size(40.dp))
+        Column(Modifier.weight(1f)) {
+            Text(
+                app.label,
+                style = MaterialTheme.typography.bodyLarge,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            val total = pluralStringResource(R.plurals.home_weekly_app_total, app.total, app.total)
+            Text(
+                if (app.quieted > 0) {
+                    total + " · " + stringResource(R.string.home_weekly_app_quieted, app.quieted)
+                } else {
+                    total
+                },
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        if (app.suggestRule) {
+            val ruleName = stringResource(R.string.preset_noise, app.label)
+            val description = stringResource(R.string.home_weekly_quiet_desc, app.label)
+            FilledTonalButton(
+                onClick = { onQuietApp(app.packageName, ruleName) },
+                shapes = ButtonDefaults.shapes(),
+            ) {
                 Text(
-                    "${r.snapshot.appLabel} · ${relativeTime(r.snapshot.postedAt)}",
-                    style = MaterialTheme.typography.labelSmall,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
+                    stringResource(R.string.home_weekly_quiet),
+                    modifier = Modifier.semantics { contentDescription = description },
                 )
             }
-        },
-    ) {
-        Text(r.snapshot.title.ifBlank { r.snapshot.appLabel }, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        // Same tonal colors as the button next to it.
+        FilledTonalIconButton(onClick = { onIgnoreApp(app.packageName) }, shapes = IconButtonDefaults.shapes()) {
+            Icon(
+                Icons.Filled.Close,
+                contentDescription = stringResource(R.string.home_weekly_ignore_desc, app.label),
+                modifier = Modifier.size(20.dp),
+            )
+        }
     }
 }
 
