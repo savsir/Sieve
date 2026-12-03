@@ -13,6 +13,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -106,7 +107,9 @@ class OnboardingViewModel(
         val chosen = st.presets.filter { it.key in st.selected }.map { it.rule }
         viewModelScope.launch {
             try {
-                container.rules.importRules(chosen)
+                // A preset the user has since edited is still installed; do not add the default next to it.
+                val installed = container.rules.rules.first().mapNotNull { it.presetId }.toSet()
+                container.rules.importRules(chosen.filter { it.presetId !in installed })
                 container.settings.update { it.copy(presetsInstalled = true) }
                 _state.update { it.copy(presetsError = false) }
             } catch (e: CancellationException) {

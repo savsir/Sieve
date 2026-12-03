@@ -64,6 +64,10 @@ object RuleJsonCodec {
     }
 }
 
+/**
+ * What makes two rules the same for import. Name, level and throttle window are left out on purpose:
+ * with equal conditions only one of them can ever take effect.
+ */
 fun Rule.identityKey(): String {
     fun c(t: com.savsir.sieve.core.model.TextCondition?) = t?.let { "${it.mode}:${it.pattern}" } ?: ""
     return listOf(
@@ -74,5 +78,6 @@ fun Rule.identityKey(): String {
         action.name,
         requiresAmount.toString(),
         requiresRedacted.toString(),
+        timeWindow?.let { "${it.startMinute}-${it.endMinute}:${it.days.sorted().joinToString(",")}" } ?: "",
     ).joinToString("|")
 }

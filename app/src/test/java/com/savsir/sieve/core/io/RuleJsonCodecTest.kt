@@ -7,6 +7,8 @@ import com.savsir.sieve.core.model.Rule
 import com.savsir.sieve.core.model.RuleAction
 import com.savsir.sieve.core.model.RuleSource
 import com.savsir.sieve.core.model.TextCondition
+import com.savsir.sieve.core.model.TimeWindow
+import java.time.DayOfWeek
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -71,6 +73,17 @@ class RuleJsonCodecTest {
         val kept = RuleJsonCodec.dedupe(existing, incoming)
         assertEquals(1, kept.size)
         assertEquals("other", kept[0].text?.pattern)
+    }
+
+    @Test
+    fun dedupeKeepsRulesWithDifferentTimeWindows() {
+        val morning = sample().copy(timeWindow = TimeWindow(480, 720, setOf(DayOfWeek.MONDAY, DayOfWeek.FRIDAY)))
+        val evening = sample().copy(timeWindow = TimeWindow(1080, 1320, emptySet()))
+        val sameAsMorning = sample().copy(timeWindow = TimeWindow(480, 720, setOf(DayOfWeek.FRIDAY, DayOfWeek.MONDAY)))
+        assertEquals(
+            listOf(morning, evening, sample()),
+            RuleJsonCodec.dedupe(emptyList(), listOf(morning, evening, sameAsMorning, sample())),
+        )
     }
 
     @Test
