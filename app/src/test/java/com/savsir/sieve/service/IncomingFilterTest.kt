@@ -22,23 +22,22 @@ class IncomingFilterTest {
         packageName = pkg,
         isOngoing = ongoing,
         isGroupSummary = summary,
-        postedAt = time,
         contentHash = hash,
     )
 
     @Test
     fun ownPackageSkipped() {
-        assertTrue(filter.shouldSkip(meta(pkg = OWN), emptySet()))
+        assertEquals(SkipReason.OWN, filter.skipReason(meta(pkg = OWN), emptySet()))
     }
 
     @Test
     fun ongoingSkipped() {
-        assertTrue(filter.shouldSkip(meta(ongoing = true), emptySet()))
+        assertEquals(SkipReason.ONGOING, filter.skipReason(meta(ongoing = true), emptySet()))
     }
 
     @Test
     fun groupSummarySkipped() {
-        assertTrue(filter.shouldSkip(meta(summary = true), emptySet()))
+        assertEquals(SkipReason.SUMMARY, filter.skipReason(meta(summary = true), emptySet()))
     }
 
     @Test
@@ -51,17 +50,17 @@ class IncomingFilterTest {
 
     @Test
     fun unmonitoredSkipped() {
-        assertTrue(filter.shouldSkip(meta(pkg = "com.muted"), setOf("com.muted")))
+        assertEquals(SkipReason.UNMONITORED, filter.skipReason(meta(pkg = "com.muted"), setOf("com.muted")))
     }
 
     @Test
     fun duplicateWithin5sSkipped() {
         time = 0
-        assertFalse(filter.shouldSkip(meta(), emptySet()))
+        assertNull(filter.skipReason(meta(), emptySet()))
         time = 4_999
-        assertTrue(filter.shouldSkip(meta(), emptySet()))
+        assertEquals(SkipReason.DUPLICATE, filter.skipReason(meta(), emptySet()))
         time = 5_001
-        assertFalse(filter.shouldSkip(meta(), emptySet()))
+        assertNull(filter.skipReason(meta(), emptySet()))
     }
 
     @Test
@@ -76,9 +75,9 @@ class IncomingFilterTest {
     @Test
     fun sameKeyNewContentNotSkipped() {
         time = 0
-        assertFalse(filter.shouldSkip(meta(hash = 1), emptySet()))
+        assertNull(filter.skipReason(meta(hash = 1), emptySet()))
         time = 100
-        assertFalse(filter.shouldSkip(meta(hash = 2), emptySet()))
+        assertNull(filter.skipReason(meta(hash = 2), emptySet()))
     }
 
     private companion object {

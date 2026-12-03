@@ -7,7 +7,6 @@ data class IncomingMeta(
     val packageName: String,
     val isOngoing: Boolean,
     val isGroupSummary: Boolean,
-    val postedAt: Long,
     val contentHash: Int,
 )
 
@@ -29,8 +28,6 @@ class IncomingFilter(private val ownPackage: String, private val clock: () -> Lo
     private data class Seen(val contentHash: Int, val lastSeenAt: Long)
 
     private val seen = HashMap<String, Seen>()
-
-    fun shouldSkip(meta: IncomingMeta, unmonitored: Set<String>): Boolean = skipReason(meta, unmonitored) != null
 
     /**
      * Why [meta] should be skipped, or null to process it. Call once per posted notification:

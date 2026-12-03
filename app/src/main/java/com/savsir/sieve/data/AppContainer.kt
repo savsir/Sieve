@@ -32,9 +32,11 @@ class AppContainer(context: Context, inMemory: Boolean = false) {
             historyDb = Room.inMemoryDatabaseBuilder(appContext, HistoryDatabase::class.java).build()
         } else {
             rulesDb = Room.databaseBuilder(appContext, RulesDatabase::class.java, RulesDatabase.FILE_NAME)
-                .addMigrations(RulesDatabase.MIGRATION_1_2)
+                .addMigrations(RulesDatabase.MIGRATION_1_2, RulesDatabase.MIGRATION_2_3)
                 .build()
-            historyDb = Room.databaseBuilder(appContext, HistoryDatabase::class.java, HistoryDatabase.FILE_NAME).build()
+            historyDb = Room.databaseBuilder(appContext, HistoryDatabase::class.java, HistoryDatabase.FILE_NAME)
+                .addMigrations(HistoryDatabase.MIGRATION_1_2)
+                .build()
         }
     }
 

@@ -33,7 +33,6 @@ internal fun decisionLabel(kind: DecisionKind): Int = when (kind) {
     DecisionKind.STACKED -> R.string.decision_stacked
     DecisionKind.THROTTLED -> R.string.decision_throttled
     DecisionKind.PASSED -> R.string.decision_passed
-    DecisionKind.PASSED_LOW_SCORE -> R.string.decision_passed_low_score
 }
 
 /** App launcher icon, converted to a bitmap off the main thread and cached per package. */
@@ -83,7 +82,7 @@ private fun decisionColors(decision: DecisionKind, levelColor: Int?): Pair<Color
         DecisionKind.THROTTLED ->
             if (dark) Color(0xFF5C4300) to Color(0xFFFFDF9E) else Color(0xFFFFDF9E) to Color(0xFF5C4300)
         // Green
-        DecisionKind.PASSED, DecisionKind.PASSED_LOW_SCORE ->
+        DecisionKind.PASSED ->
             if (dark) Color(0xFF1B5127) to Color(0xFFC4EFC6) else Color(0xFFC4EFC6) to Color(0xFF1B5127)
     }
 }

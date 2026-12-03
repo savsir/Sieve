@@ -48,7 +48,7 @@ fun buildWeeklySummary(
         .groupBy { it.packageName }
         .map { (pkg, rows) ->
             val quieted = rows.sum(DecisionKind.BLOCKED, DecisionKind.STACKED, DecisionKind.THROTTLED)
-            val passed = rows.sum(DecisionKind.PASSED, DecisionKind.PASSED_LOW_SCORE)
+            val passed = rows.sum(DecisionKind.PASSED)
             NoisyApp(
                 packageName = pkg,
                 label = rows.firstOrNull { it.appLabel.isNotBlank() }?.appLabel ?: pkg,

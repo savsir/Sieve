@@ -111,7 +111,6 @@
     <string name="decision_stacked">Stacked</string>
     <string name="decision_throttled">Throttled</string>
     <string name="decision_passed">Passed</string>
-    <string name="decision_passed_low_score">Low score</string>
     <string name="history_filter_all">All</string>
     <string name="history_filter_all_apps">All apps</string>
     <string name="history_empty">No notifications recorded yet.</string>

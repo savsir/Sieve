@@ -103,7 +103,6 @@ class SieveListenerService : NotificationListenerService(), DecisionActions {
                     packageName = sbn.packageName,
                     isOngoing = sbn.isOngoing,
                     isGroupSummary = isGroupSummary(notification.flags, notification.group),
-                    postedAt = sbn.postTime,
                     contentHash = contentHash,
                 )
                 // The filter runs on meta first; extraction and label lookup happen only if it passes.

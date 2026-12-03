@@ -14,10 +14,6 @@ data class RuleEntity(
     val enabled: Boolean,
     val action: RuleAction,
     val level: Level?,
-    /** Unused since levels stopped being score-based; kept so the schema needs no migration. Always 0. */
-    val weight: Int = 0,
-    /** Unused since levels stopped being score-based; kept so the schema needs no migration. Always false. */
-    val pinnedCritical: Boolean = false,
     val throttleWindowMs: Long?,
     val source: RuleSource,
     val presetId: String?,

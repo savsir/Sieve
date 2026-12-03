@@ -114,7 +114,6 @@ class PriorityFlowTest {
         packageName = n.packageName,
         isOngoing = false,
         isGroupSummary = false,
-        postedAt = n.postedAt,
         contentHash = (n.title + n.text).hashCode(),
     )
 
@@ -128,7 +127,7 @@ class PriorityFlowTest {
         val n = snapshot("0|com.garanti.cepsubesi|1|null|10", "com.garanti.cepsubesi", "KARTINIZDAN 1.250,00 TL HARCAMA")
         val m = meta(n)
 
-        val decision = handler.handle(m, n, null)
+        val decision = handler.handle(m, null) { n }
 
         assertTrue("expected Prioritize but was $decision", decision is Decision.Prioritize)
         assertEquals(Level.CRITICAL, (decision as Decision.Prioritize).level)
@@ -145,7 +144,7 @@ class PriorityFlowTest {
 
         // Same key and content within 5 s is filtered as a duplicate.
         now += 1_000
-        assertNull(handler.handle(m, n, null))
+        assertNull(handler.handle(m, null) { n })
         Thread.sleep(500)
         assertEquals(1, activeCopies(n).size)
     }
@@ -162,12 +161,12 @@ class PriorityFlowTest {
         val n = snapshot("0|com.example.noise|2|null|10", "com.example.noise", "Gurultu")
         val m = meta(n)
 
-        val first = handler.handle(m, n, null)
+        val first = handler.handle(m, null) { n }
         assertTrue("expected Block but was $first", first is Decision.Block)
         assertEquals(listOf(n.key), actions.cancels)
 
         now += 1_000
-        assertNull(handler.handle(m, n, null))
+        assertNull(handler.handle(m, null) { n })
         assertEquals(listOf(n.key, n.key), actions.cancels)
         assertEquals(2, actions.cancels.size)
     }
@@ -184,7 +183,7 @@ class PriorityFlowTest {
         )
         suspend fun post(key: String, text: String): Decision? {
             val n = snapshot(key, "com.example.chat", text)
-            return handler.handle(meta(n), n, null)
+            return handler.handle(meta(n), null) { n }
         }
 
         assertTrue(post("chat1", "first") is Decision.Pass)
@@ -207,12 +206,12 @@ class PriorityFlowTest {
         )
         actions.stackPosts = false
         val failed = snapshot("s1", "com.example.stack", "one")
-        assertTrue(handler.handle(meta(failed), failed, null) is Decision.Pass)
+        assertTrue(handler.handle(meta(failed), null) { failed } is Decision.Pass)
         assertTrue(actions.cancels.isEmpty())
 
         actions.stackPosts = true
         val ok = snapshot("s2", "com.example.stack", "two")
-        assertTrue(handler.handle(meta(ok), ok, null) is Decision.Stack)
+        assertTrue(handler.handle(meta(ok), null) { ok } is Decision.Stack)
         assertEquals(listOf("s2"), actions.cancels)
     }
 }

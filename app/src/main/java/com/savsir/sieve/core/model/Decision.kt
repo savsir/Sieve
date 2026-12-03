@@ -1,10 +1,7 @@
 package com.savsir.sieve.core.model
 
 enum class DecisionKind {
-    PRIORITIZED, BLOCKED, STACKED, THROTTLED, PASSED,
-
-    /** No longer produced (levels are no longer score-based); kept so older history rows still load. */
-    PASSED_LOW_SCORE,
+    PRIORITIZED, BLOCKED, STACKED, THROTTLED, PASSED
 }
 
 sealed interface Decision {

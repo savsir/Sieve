@@ -217,7 +217,7 @@ private fun FilterBar(ui: HistoryUiState, onFilter: (DecisionKind?) -> Unit, onP
                 leadingIcon = checkIcon(ui.filter == null),
             )
         }
-        items(FILTER_KINDS, key = { it.name }) { kind ->
+        items(DecisionKind.entries, key = { it.name }) { kind ->
             FilterChip(
                 selected = ui.filter == kind,
                 onClick = { onFilter(if (ui.filter == kind) null else kind) },
@@ -426,6 +426,3 @@ private fun reasonText(record: HistoryRecord, ui: HistoryUiState): String {
 }
 
 private const val MAX_RULE_NAMES = 2
-
-/** PASSED_LOW_SCORE is no longer produced, so it gets no filter chip; old rows still show unfiltered. */
-private val FILTER_KINDS = DecisionKind.entries.filter { it != DecisionKind.PASSED_LOW_SCORE }

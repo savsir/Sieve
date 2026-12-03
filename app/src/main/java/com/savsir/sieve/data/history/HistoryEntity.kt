@@ -24,8 +24,6 @@ data class HistoryEntity(
     val isRedacted: Boolean,
     val decision: DecisionKind,
     val level: Level?,
-    /** Unused since levels stopped being score-based; kept so the schema needs no migration. */
-    val score: Int = 0,
     /** Comma-joined rule ids. */
     val matchedRuleIds: String,
     val feedback: Boolean?,

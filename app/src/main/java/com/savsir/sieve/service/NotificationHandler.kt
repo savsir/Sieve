@@ -52,13 +52,9 @@ class NotificationHandler(
         scope.launch { container.settings.settings.collect { cachedSettings = it } }
     }
 
-    /** Returns the decision taken, or null if the notification was filtered out. */
-    suspend fun handle(meta: IncomingMeta, snapshot: NotificationSnapshot, contentIntent: PendingIntent?): Decision? =
-        handle(meta, contentIntent) { snapshot }
-
     /**
-     * Same as the eager overload, but [snapshot] is built only once the notification passes the
-     * filter, so skipped notifications cost no extraction or label lookup.
+     * Returns the decision taken, or null if the notification was filtered out. [snapshot] is built
+     * only once the notification passes the filter, so skipped ones cost no extraction or label lookup.
      */
     suspend fun handle(
         meta: IncomingMeta,

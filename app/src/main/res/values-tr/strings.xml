@@ -111,7 +111,6 @@
     <string name="decision_stacked">Gruplandı</string>
     <string name="decision_throttled">Sınırlandı</string>
     <string name="decision_passed">Geçirildi</string>
-    <string name="decision_passed_low_score">Düşük skor</string>
     <string name="history_filter_all">Tümü</string>
     <string name="history_filter_all_apps">Tüm uygulamalar</string>
     <string name="history_empty">Henüz kayıtlı bildirim yok.</string>
