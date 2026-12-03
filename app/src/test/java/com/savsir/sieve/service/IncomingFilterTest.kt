@@ -1,5 +1,6 @@
 package com.savsir.sieve.service
 
+import android.app.Notification
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -38,6 +39,14 @@ class IncomingFilterTest {
     @Test
     fun groupSummarySkipped() {
         assertTrue(filter.shouldSkip(meta(summary = true), emptySet()))
+    }
+
+    @Test
+    fun summaryFlagCountsOnlyWithGroup() {
+        val summary = Notification.FLAG_GROUP_SUMMARY or Notification.FLAG_AUTO_CANCEL
+        assertTrue(isGroupSummary(summary, "messages"))
+        assertFalse(isGroupSummary(summary, null))
+        assertFalse(isGroupSummary(Notification.FLAG_AUTO_CANCEL, "messages"))
     }
 
     @Test

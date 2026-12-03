@@ -1,5 +1,7 @@
 package com.savsir.sieve.service
 
+import android.app.Notification
+
 data class IncomingMeta(
     val key: String,
     val packageName: String,
@@ -8,6 +10,13 @@ data class IncomingMeta(
     val postedAt: Long,
     val contentHash: Int,
 )
+
+/**
+ * Whether a notification summarizes a group. Some apps (e.g. DonanımHaber) set the summary flag on
+ * every notification without a group; those are ordinary notifications and must reach the rules.
+ */
+fun isGroupSummary(flags: Int, group: String?): Boolean =
+    group != null && (flags and Notification.FLAG_GROUP_SUMMARY) != 0
 
 enum class SkipReason { OWN, ONGOING, SUMMARY, UNMONITORED, DUPLICATE }
 

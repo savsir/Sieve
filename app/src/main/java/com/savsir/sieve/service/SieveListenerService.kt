@@ -92,7 +92,7 @@ class SieveListenerService : NotificationListenerService(), DecisionActions {
                     key = sbn.key,
                     packageName = sbn.packageName,
                     isOngoing = sbn.isOngoing,
-                    isGroupSummary = (notification.flags and Notification.FLAG_GROUP_SUMMARY) != 0,
+                    isGroupSummary = isGroupSummary(notification.flags, notification.group),
                     postedAt = sbn.postTime,
                     contentHash = contentHash,
                 )
