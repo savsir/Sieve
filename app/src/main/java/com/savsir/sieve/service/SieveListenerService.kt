@@ -2,6 +2,7 @@ package com.savsir.sieve.service
 
 import android.app.Notification
 import android.content.ComponentName
+import android.content.res.Configuration
 import android.provider.Telephony
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
@@ -33,6 +34,9 @@ class SieveListenerService : NotificationListenerService(), DecisionActions {
 
     @Volatile private var defaultSmsPackage: String? = null
 
+    /** Placeholder the system puts in place of hidden content; changes with the system language. */
+    @Volatile private var redactedText: String? = null
+
     override fun onCreate() {
         super.onCreate()
         container = (application as SieveApp).container
@@ -43,7 +47,13 @@ class SieveListenerService : NotificationListenerService(), DecisionActions {
         val filter = IncomingFilter(packageName) { System.currentTimeMillis() }
         handler = NotificationHandler(container, this, filter)
         defaultSmsPackage = readDefaultSmsPackage()
+        redactedText = SnapshotExtractor.systemRedactedText(this)
         handler.start(scope)
+    }
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        redactedText = SnapshotExtractor.systemRedactedText(this)
     }
 
     override fun onDestroy() {
@@ -98,7 +108,7 @@ class SieveListenerService : NotificationListenerService(), DecisionActions {
                 )
                 // The filter runs on meta first; extraction and label lookup happen only if it passes.
                 handler.handle(meta, notification.contentIntent) {
-                    SnapshotExtractor.fromSbn(sbn, appInfo.label(sbn.packageName), defaultSmsPackage)
+                    SnapshotExtractor.fromSbn(sbn, appInfo.label(sbn.packageName), defaultSmsPackage, redactedText)
                 }
             } catch (e: CancellationException) {
                 throw e

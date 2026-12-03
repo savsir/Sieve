@@ -77,8 +77,8 @@ Cihazlar: **P** = Pixel/AOSP, **S** = Samsung (One UI), **X** = Xiaomi (HyperOS/
 
 ### 10. Gizlenmiş OTP yer tutucu metni
 1. 9. maddedeki bildirim için uygulama geçmişinde bildirimin metnini inceleyin.
-2. Android 15'in koyduğu yer tutucu metnin **birebir** halini Notlar'a ve Bulgular'a kopyalayın (dil, noktalama dahil).
-3. Bu metin `isRedacted` tespitine eklenmeli (kod değişikliği gerekirse Bulgular'a yazın).
+2. Beklenen: metin "Hassas bildirim içerikleri gizlendi" (sistem dilinde) ve "One-time code (hidden content)" kuralı eşleşir. Shizuku ile hassas bildirim izni verilmemiş olmalı.
+3. Üretici farklı bir metin kullanıyor ve kural eşleşmiyorsa metnin **birebir** halini Bulgular'a kopyalayın; `KNOWN_REDACTED_TEXTS` listesine eklenmeli.
 
 ### 11. Konuşma OEM katmanında öncelik bölümünde
 1. Samsung ve Xiaomi'de 4. maddeyi tekrarlayın.

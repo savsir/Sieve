@@ -17,6 +17,7 @@ class SnapshotExtractorTest {
         messageText: CharSequence? = null,
         isSms: Boolean = false,
         apiLevel: Int = 34,
+        redactedText: String? = null,
     ) = SnapshotExtractor.fromExtras(
         key = "key",
         pkg = pkg,
@@ -29,6 +30,7 @@ class SnapshotExtractorTest {
         lastMessageText = messageText,
         isSms = isSms,
         apiLevel = apiLevel,
+        redactedText = redactedText,
     )
 
     @Test
@@ -53,6 +55,18 @@ class SnapshotExtractorTest {
         val s = extract(text = "2 new messages", sender = "Ayse", messageText = "Are you home?")
         assertEquals("Ayse", s.sender)
         assertEquals("Are you home?", s.text)
+    }
+
+    @Test
+    fun systemPlaceholderIsRedacted() {
+        val known = "Hassas bildirim içerikleri gizlendi"
+        assertTrue(extract(text = known, apiLevel = 35).isRedacted)
+        assertTrue(extract(text = "x", messageText = known, isSms = true, apiLevel = 35).isRedacted)
+        assertFalse(extract(text = known, apiLevel = 34).isRedacted)
+
+        // Another system language, read from the system at runtime.
+        assertTrue(extract(text = "Contenu masqué", apiLevel = 35, redactedText = "Contenu masqué").isRedacted)
+        assertFalse(extract(text = "Contenu masqué", apiLevel = 35).isRedacted)
     }
 
     @Test
