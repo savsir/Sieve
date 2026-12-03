@@ -2,6 +2,7 @@ package com.savsir.sieve.notify
 
 import com.savsir.sieve.core.model.NotificationSnapshot
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Test
 
 class StackBookTest {
@@ -40,6 +41,28 @@ class StackBookTest {
         val r = book.add(snap("1").copy(text = "updated"))
         assertEquals(listOf("2", "1"), r.map { it.key })
         assertEquals("updated", r.last().text)
+    }
+
+    @Test fun dismissedChildIsNoLongerCounted() {
+        book.add(snap("1", "a"))
+        book.add(snap("2", "a"))
+        assertNull(book.removeChild { it == "1" })
+        assertEquals(listOf("2", "3"), book.add(snap("3", "a")).map { it.key })
+    }
+
+    @Test fun removingLastChildReportsItsPackage() {
+        book.add(snap("1", "a"))
+        book.add(snap("2", "b"))
+        assertEquals("a", book.removeChild { it == "1" })
+        assertNull(book.removeChild { it == "1" })
+    }
+
+    @Test fun removeGroupDropsOnlyThatPackage() {
+        book.add(snap("1", "a"))
+        book.add(snap("2", "b"))
+        book.removeGroup { it == "a" }
+        assertEquals(listOf("3"), book.add(snap("3", "a")).map { it.key })
+        assertEquals(listOf("2", "4"), book.add(snap("4", "b")).map { it.key })
     }
 
     @Test fun reportsPrunedKeys() {

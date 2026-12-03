@@ -46,14 +46,23 @@ class StackBook(private val clock: () -> Long, val maxPerGroup: Int = 20, val tt
         group.values.map { it.snapshot } to pruned
     }
 
-    fun remove(key: String) {
-        synchronized(groups) {
-            val it = groups.values.iterator()
-            while (it.hasNext()) {
-                val g = it.next()
-                if (g.remove(key) != null && g.isEmpty()) it.remove()
+    /** Removes the child(ren) whose key matches; returns the package whose group became empty, if any. */
+    fun removeChild(matches: (key: String) -> Boolean): String? = synchronized(groups) {
+        var emptied: String? = null
+        val it = groups.entries.iterator()
+        while (it.hasNext()) {
+            val (pkg, group) = it.next()
+            if (group.keys.removeAll { key -> matches(key) } && group.isEmpty()) {
+                it.remove()
+                emptied = pkg
             }
         }
+        emptied
+    }
+
+    /** Drops the whole group of the package that matches. */
+    fun removeGroup(matches: (pkg: String) -> Boolean) {
+        synchronized(groups) { groups.keys.removeAll { pkg -> matches(pkg) } }
     }
 }
 
@@ -113,11 +122,22 @@ class StackManager(context: Context, private val book: StackBook, private val ap
             notify(nm, summaryId(n.packageName), summary)
             return true
         } catch (e: Exception) {
-            book.remove(n.key)
+            book.removeChild { it == n.key }
             // Content-free log.
             Log.e(TAG, "Posting stacked notification for ${n.packageName} failed: ${e.javaClass.simpleName}")
             return false
         }
+    }
+
+    /**
+     * Call when one of our notifications was dismissed, so later summaries do not count it. The summary
+     * is not re-posted here: while a whole group is being swiped away that would bring it back.
+     */
+    fun onRemoved(tag: String?, id: Int) {
+        if (tag != TAG_STACK) return
+        book.removeGroup { summaryId(it) == id }
+        val emptied = book.removeChild { it.hashCode() == id } ?: return
+        NotificationManagerCompat.from(ctx).cancel(TAG_STACK, summaryId(emptied))
     }
 
     /** A copy posted on a channel the user turned off would never be seen. */

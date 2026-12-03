@@ -123,6 +123,9 @@ class SieveListenerService : NotificationListenerService(), DecisionActions {
         if (sbn == null) return
         if (sbn.packageName != packageName) {
             handler.onRemoved(sbn.key)
+        } else if (reason != REASON_APP_CANCEL) {
+            // Our own cancels already updated the book.
+            stackManager.onRemoved(sbn.tag, sbn.id)
         }
     }
 
