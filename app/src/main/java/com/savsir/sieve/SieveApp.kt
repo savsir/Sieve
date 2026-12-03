@@ -26,6 +26,12 @@ class SieveApp : Application() {
             ExistingPeriodicWorkPolicy.KEEP,
             PeriodicWorkRequestBuilder<HistoryCleanupWorker>(1, TimeUnit.DAYS).build(),
         )
+        ensureChannels()
+        container.appScope.launch { removeLegacyConversationShortcut() }
+    }
+
+    /** Also called whenever the app is opened: DND access may have been granted since the last time. */
+    fun ensureChannels() {
         container.appScope.launch {
             try {
                 ChannelManager(this@SieveApp, container.settings).ensureChannels()
@@ -34,7 +40,6 @@ class SieveApp : Application() {
             } catch (e: Exception) {
                 Log.w(TAG, "Creating channels failed: ${e.javaClass.simpleName}")
             }
-            removeLegacyConversationShortcut()
         }
     }
 

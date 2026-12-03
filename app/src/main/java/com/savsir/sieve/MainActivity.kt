@@ -21,7 +21,9 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.RESUMED) {
-                (application as SieveApp).container.listenerConnection.ensureConnected()
+                val app = application as SieveApp
+                app.ensureChannels()
+                app.container.listenerConnection.ensureConnected()
             }
         }
         setContent {
