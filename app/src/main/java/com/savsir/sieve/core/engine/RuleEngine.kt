@@ -28,7 +28,7 @@ class RuleEngine(
         val top = matched
             .filter { it.action == RuleAction.PRIORITIZE }
             .maxByOrNull { it.levelOrNormal().ordinal }
-        if (top != null) return Decision.Prioritize(top.levelOrNormal(), ids, top.name)
+        if (top != null) return Decision.Prioritize(top.levelOrNormal(), ids, top.name, top.presetId)
 
         val gates = rules.filter {
             it.enabled && it.action == RuleAction.ALLOWLIST && it.packages.isNotEmpty() && matcher.inScope(it, n, now)

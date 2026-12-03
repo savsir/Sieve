@@ -83,6 +83,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.savsir.sieve.R
 import com.savsir.sieve.core.model.DecisionKind
+import com.savsir.sieve.core.presets.displayName
 import com.savsir.sieve.data.history.HistoryRecord
 import com.savsir.sieve.notify.OpenIntents
 import com.savsir.sieve.service.AppInfoCache
@@ -398,7 +399,8 @@ private fun FeedbackButton(selected: Boolean, label: String, shapes: ToggleButto
 
 @Composable
 private fun reasonText(record: HistoryRecord, ui: HistoryUiState): String {
-    val names = record.matchedRuleIds.mapNotNull { ui.ruleNames[it] }
+    val resources = LocalContext.current.resources
+    val names = record.matchedRuleIds.mapNotNull { ui.rules[it]?.displayName(resources) }
     if (names.isNotEmpty()) {
         val shown = names.take(MAX_RULE_NAMES).joinToString(", ")
         val extra = names.size - MAX_RULE_NAMES

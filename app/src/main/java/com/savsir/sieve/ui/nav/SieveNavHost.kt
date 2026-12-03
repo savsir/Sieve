@@ -63,6 +63,7 @@ import com.savsir.sieve.ui.home.HomeScreen
 import com.savsir.sieve.ui.home.HomeViewModel
 import com.savsir.sieve.ui.onboarding.OnboardingScreen
 import com.savsir.sieve.ui.onboarding.OnboardingViewModel
+import com.savsir.sieve.ui.rules.PresetRulesScreen
 import com.savsir.sieve.ui.rules.RuleEditScreen
 import com.savsir.sieve.ui.rules.RuleEditViewModel
 import com.savsir.sieve.ui.rules.RulesScreen
@@ -85,6 +86,8 @@ sealed interface Route {
     @Serializable data object History : Route
 
     @Serializable data object Rules : Route
+
+    @Serializable data object PresetRules : Route
 
     @Serializable data class RuleEdit(
         val id: Long,
@@ -117,6 +120,7 @@ private val topLevels = listOf(
 
 private fun NavBackStackEntry.isDetail(): Boolean =
     destination.hasRoute<Route.RuleEdit>() ||
+        destination.hasRoute<Route.PresetRules>() ||
         destination.hasRoute<Route.UnmonitoredApps>() ||
         destination.hasRoute<Route.About>()
 
@@ -248,13 +252,26 @@ fun SieveNavHost() {
             }
             composable<Route.Rules> {
                 val vm: RulesViewModel = viewModel(
-                    factory = viewModelFactory { initializer { RulesViewModel(app.container) } },
+                    factory = viewModelFactory { initializer { RulesViewModel(app.container, app) } },
                 )
                 RulesScreen(
                     viewModel = vm,
                     onAdd = { navController.navigate(Route.RuleEdit(0)) },
                     onEdit = { id -> navController.navigate(Route.RuleEdit(id)) },
+                    onOpenPresets = { navController.navigate(Route.PresetRules) { launchSingleTop = true } },
                 )
+            }
+            composable<Route.PresetRules> {
+                val vm: RulesViewModel = viewModel(
+                    factory = viewModelFactory { initializer { RulesViewModel(app.container, app) } },
+                )
+                DetailScreen {
+                    PresetRulesScreen(
+                        viewModel = vm,
+                        onEdit = { id -> navController.navigate(Route.RuleEdit(id)) },
+                        onBack = { navController.popBackStack() },
+                    )
+                }
             }
             composable<Route.RuleEdit> { entry ->
                 val route = entry.toRoute<Route.RuleEdit>()

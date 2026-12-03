@@ -13,6 +13,7 @@ import com.savsir.sieve.core.model.RuleAction
 import com.savsir.sieve.core.model.RuleSource
 import com.savsir.sieve.core.model.TextCondition
 import com.savsir.sieve.core.model.TimeWindow
+import com.savsir.sieve.core.presets.displayName
 import com.savsir.sieve.data.AppContainer
 import com.savsir.sieve.service.AppInfoCache
 import java.time.DayOfWeek
@@ -55,9 +56,9 @@ data class RuleForm(
     val senderMode: MatchMode = MatchMode.CONTAINS,
     val senderPattern: String = "",
     val requiresAmount: Boolean = false,
-    val requiresRedacted: Boolean = false,
     /** Minimum amount in whole units, as typed; blank or zero means any amount. */
     val minAmount: String = "",
+    val requiresRedacted: Boolean = false,
     val timeEnabled: Boolean = false,
     val startMinute: Int = DEFAULT_START,
     val endMinute: Int = DEFAULT_END,
@@ -106,8 +107,8 @@ data class RuleForm(
             text = cond(textMode, textPattern),
             sender = cond(senderMode, senderPattern),
             requiresAmount = requiresAmount,
-            requiresRedacted = requiresRedacted,
             minAmount = if (requiresAmount) minAmount.trim().toLongOrNull()?.takeIf { it > 0 } else null,
+            requiresRedacted = requiresRedacted,
             timeWindow = if (timeEnabled) TimeWindow(startMinute, endMinute, days) else null,
             action = action,
             level = if (prioritize) level else null,
@@ -142,8 +143,8 @@ fun RuleForm.Companion.from(rule: Rule): RuleForm = RuleForm(
     senderMode = rule.sender?.mode ?: MatchMode.CONTAINS,
     senderPattern = rule.sender?.pattern.orEmpty(),
     requiresAmount = rule.requiresAmount,
-    requiresRedacted = rule.requiresRedacted,
     minAmount = rule.minAmount?.toString().orEmpty(),
+    requiresRedacted = rule.requiresRedacted,
     timeEnabled = rule.timeWindow != null,
     startMinute = rule.timeWindow?.startMinute ?: RuleForm.DEFAULT_START,
     endMinute = rule.timeWindow?.endMinute ?: RuleForm.DEFAULT_END,
@@ -173,6 +174,9 @@ class RuleEditViewModel(
     /** Null while an existing rule is loading. */
     private val _form = MutableStateFlow<RuleForm?>(null)
     val form: StateFlow<RuleForm?> = _form
+
+    /** Stored name of the loaded rule; the form shows a preset's localized name instead. */
+    private var storedName: String? = null
 
     /** The form as loaded (or prefilled), to detect unsaved changes. */
     private val _initialForm = MutableStateFlow<RuleForm?>(null)
@@ -228,7 +232,8 @@ class RuleEditViewModel(
                     if (rule == null) {
                         _notFound.value = true
                     } else {
-                        val initial = RuleForm.from(rule)
+                        storedName = rule.name
+                        val initial = RuleForm.from(rule).copy(name = rule.displayName(app.resources))
                         _initialForm.value = initial
                         _form.value = initial
                     }
@@ -269,7 +274,10 @@ class RuleEditViewModel(
         _deleteFailed.value = false
         viewModelScope.launch {
             try {
-                container.rules.upsert(f.toRule())
+                val rule = f.toRule()
+                // An untouched preset name is saved as it was, so it keeps following the app language.
+                val original = storedName?.takeIf { rule.name == _initialForm.value?.name?.trim() }
+                container.rules.upsert(if (original != null) rule.copy(name = original) else rule)
                 onDone()
             } catch (e: CancellationException) {
                 throw e

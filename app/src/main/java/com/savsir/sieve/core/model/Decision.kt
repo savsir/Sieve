@@ -15,6 +15,8 @@ sealed interface Decision {
         val level: Level,
         override val matchedRuleIds: List<Long>,
         val reasonRuleName: String,
+        /** Preset id of that rule, to show its name in the app language. */
+        val reasonPresetId: String? = null,
     ) : Decision {
         override val kind: DecisionKind get() = DecisionKind.PRIORITIZED
     }

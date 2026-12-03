@@ -61,13 +61,13 @@
     <string name="onboarding_oem_oppo">Oppo/Realme: Ayarlar → Pil → Uygulama pil yönetimi → Sieve → Arka plan etkinliğine izin ver.</string>
     <string name="onboarding_oem_samsung">Samsung: Ayarlar → Pil → Arka plan kullanım sınırları → Asla uyumayan uygulamalar → Sieve\'i ekleyin.</string>
     <string name="onboarding_oem_vivo">Vivo: Ayarlar → Pil → Arka plan güç tüketimi → Sieve → Yüksek tüketime izin ver.</string>
-    <string name="onboarding_step_presets_title">Başlangıç kuralları</string>
+    <string name="onboarding_step_presets_title">Hazır kurallar</string>
     <string name="onboarding_step_presets_body">Yüklenecek kuralları seçin. Daha sonra değiştirebilirsiniz.</string>
     <string name="onboarding_presets_finance">Finans ve güvenlik</string>
     <string name="onboarding_presets_noise">Gürültü</string>
     <string name="onboarding_presets_install">Yükle</string>
     <string name="onboarding_presets_installed">Yüklendi</string>
-    <string name="onboarding_presets_empty">Bu cihazdaki uygulamalar için başlangıç kuralı yok.</string>
+    <string name="onboarding_presets_empty">Bu cihazdaki uygulamalar için hazır kural yok.</string>
     <string name="onboarding_presets_error">Kurallar yüklenemedi. Tekrar deneyin.</string>
     <string name="onboarding_finish_hint">Bitirmek için bildirim erişimi gerekir.</string>
 
@@ -107,6 +107,20 @@
     <string name="rules_section_finance">Finans ve güvenlik</string>
     <string name="rules_section_noise">Gürültü</string>
     <string name="rules_section_mine">Kurallarım</string>
+    <string name="rules_presets_title">Hazır kurallar</string>
+    <string name="rules_presets_summary">%2$d kuraldan %1$d tanesi açık</string>
+    <string name="rules_presets_empty">Bu cihazdaki uygulamalar için hazır kural yok.</string>
+    <string name="rules_presets_available">Eklenebilir</string>
+    <string name="rules_presets_none_added">Hiçbiri ekli değil. Görmek için dokunun.</string>
+    <string name="preset_card_spend">Kart harcaması</string>
+    <string name="preset_transfer">Para transferi</string>
+    <string name="preset_otp">Tek kullanımlık kod</string>
+    <string name="preset_otp_redacted">Tek kullanımlık kod (gizli içerik)</string>
+    <string name="preset_password_changed">Şifre değişikliği</string>
+    <string name="preset_account_locked">Hesap kilitlenmesi</string>
+    <string name="preset_new_login">Yeni giriş</string>
+    <string name="preset_noise">%1$s gürültüsü</string>
+    <string name="preset_noise_title">%1$s gürültüsü (başlık)</string>
     <string name="rules_empty">Henüz kural yok. Eklemek için + düğmesine dokunun.</string>
     <string name="rules_add">Kural ekle</string>
     <string name="rules_sort">Kuralları sırala</string>
@@ -173,6 +187,9 @@
     <string name="rule_conditions_desc">Yalnızca ihtiyacınız olanları doldurun. Bildirim, doldurulan tüm koşulları sağlamalı.</string>
     <string name="rule_cond_hint_regex">Alan bu düzenli ifadeye uyuyorsa eşleşir.</string>
     <string name="rule_requires_amount_desc">Yalnızca para tutarı geçen bildirimler.</string>
+    <string name="rule_min_amount">En az tutar (isteğe bağlı)</string>
+    <string name="rule_min_amount_hint">ör. 1000</string>
+    <string name="rule_min_amount_desc">Boş bırakılırsa her tutar eşleşir. Bildirimdeki ilk tutara bakılır; para birimleri çevrilmez.</string>
     <string name="rule_requires_redacted_desc">Yalnızca içeriği gizlenmiş bildirimler.</string>
     <string name="rule_time_window_desc">Yalnızca seçilen saat ve günlerde.</string>
     <string name="rule_action_desc">Eşleşen bir bildirime ne olsun?</string>
@@ -187,9 +204,6 @@
     <string name="rule_help">Yardım</string>
     <string name="rule_help_title">Koşullar nasıl çalışır?</string>
     <string name="rule_help_close">Anladım</string>
-    <string name="rule_min_amount">En az tutar (isteğe bağlı)</string>
-    <string name="rule_min_amount_hint">ör. 1000</string>
-    <string name="rule_min_amount_desc">Boş bırakılırsa her tutar eşleşir. Bildirimdeki ilk tutara bakılır; para birimleri çevrilmez.</string>
     <string name="rule_help_contains">Yazdığınız metin tek bir ifade olarak aranır. “kargo teslim” yalnızca iki kelime yan yana ve bu sırayla geçerse eşleşir. Virgül ayırıcı değildir, o da aranır. Büyük/küçük harf ve Türkçe karakterler fark etmez (Şifre = sifre).</string>
     <string name="rule_help_regex">Birden fazla kelime aramak için Regex moduna geçin:</string>
     <string name="rule_help_regex_any">Kelimelerden herhangi biri geçsin (VEYA).</string>
@@ -200,7 +214,7 @@
     <string name="rule_help_combine_title">Birden fazla alan</string>
     <string name="rule_help_combine">Başlık, Metin ve Gönderen alanlarından birden fazlasını doldurursanız bildirim hepsine uymalıdır.</string>
     <string name="rules_confirm_delete_title">Bu kural silinsin mi?</string>
-    <string name="rules_confirm_delete_message">Bu kural, kaçırılan dolandırıcılık uyarılarına karşı sizi korumaya yardımcı olur. Başlangıç kuralları otomatik olarak geri yüklenmez.</string>
+    <string name="rules_confirm_delete_message">Bu kural, kaçırılan dolandırıcılık uyarılarına karşı sizi korumaya yardımcı olur. Hazır kurallar otomatik olarak geri yüklenmez.</string>
     <string name="settings_colors_title">Seviye renkleri</string>
     <string name="settings_colors_reset">Varsayılanlara dön</string>
     <string name="settings_channels_title">Ses ve titreşim</string>

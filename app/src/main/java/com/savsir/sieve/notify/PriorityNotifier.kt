@@ -20,6 +20,7 @@ import com.savsir.sieve.core.model.Decision
 import com.savsir.sieve.core.model.Level
 import com.savsir.sieve.core.model.LevelColors
 import com.savsir.sieve.core.model.NotificationSnapshot
+import com.savsir.sieve.core.presets.ruleDisplayName
 import com.savsir.sieve.data.settings.Settings
 import com.savsir.sieve.data.settings.SettingsRepository
 import com.savsir.sieve.service.AppInfoCache
@@ -136,7 +137,10 @@ class PriorityNotifier(context: Context, private val settings: SettingsRepositor
     ) {
         val onColor = ContrastColors.onColor(color)
         val icon = appIconBitmapOrNull(n.packageName)
-        val reason = ctx.getString(R.string.priority_reason, d.reasonRuleName)
+        val reason = ctx.getString(
+            R.string.priority_reason,
+            ruleDisplayName(ctx.resources, d.reasonPresetId, d.reasonRuleName),
+        )
 
         fun fill(layout: Int, withReason: Boolean): RemoteViews = RemoteViews(ctx.packageName, layout).apply {
             // Tints the rounded white shape; SRC_ATOP leaves the transparent corners clear.

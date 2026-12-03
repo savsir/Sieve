@@ -12,11 +12,14 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.automirrored.filled.Sort
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Block
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Delete
@@ -64,6 +67,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.selected
@@ -76,6 +80,7 @@ import com.savsir.sieve.core.model.Level
 import com.savsir.sieve.core.model.Rule
 import com.savsir.sieve.core.model.RuleAction
 import com.savsir.sieve.core.model.RuleSort
+import com.savsir.sieve.core.presets.displayName
 import com.savsir.sieve.ui.components.EmptyState
 import com.savsir.sieve.ui.components.SectionHeader
 import com.savsir.sieve.ui.components.ShapedIcon
@@ -126,7 +131,7 @@ private fun sortLabel(sort: RuleSort): Int = when (sort) {
 }
 
 @Composable
-private fun SortMenu(selected: RuleSort, onSelect: (RuleSort) -> Unit) {
+internal fun SortMenu(selected: RuleSort, onSelect: (RuleSort) -> Unit) {
     var expanded by remember { mutableStateOf(false) }
     Box {
         IconButton(onClick = { expanded = true }, shapes = IconButtonDefaults.shapes()) {
@@ -158,24 +163,11 @@ fun RulesScreen(
     viewModel: RulesViewModel,
     onAdd: () -> Unit,
     onEdit: (Long) -> Unit,
+    onOpenPresets: () -> Unit,
 ) {
     val ui by viewModel.state.collectAsStateWithLifecycle()
     val snackbarHost = remember { SnackbarHostState() }
-    val deletedMessage = stringResource(R.string.rules_deleted)
-    val undoLabel = stringResource(R.string.rules_undo)
-
-    LaunchedEffect(viewModel) {
-        viewModel.deleted.collect { rule ->
-            snackbarHost.currentSnackbarData?.dismiss()
-            val result = snackbarHost.showSnackbar(
-                message = deletedMessage,
-                actionLabel = undoLabel,
-                withDismissAction = true,
-                duration = SnackbarDuration.Long,
-            )
-            if (result == SnackbarResult.ActionPerformed) viewModel.restore(rule)
-        }
-    }
+    DeletedRuleSnackbar(viewModel, snackbarHost)
 
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
     Scaffold(
@@ -184,7 +176,7 @@ fun RulesScreen(
             SieveTopBar(
                 title = stringResource(R.string.nav_rules),
                 actions = {
-                    if (ui.sections.isNotEmpty()) SortMenu(selected = ui.sort, onSelect = viewModel::setSort)
+                    if (ui.mine.isNotEmpty()) SortMenu(selected = ui.sort, onSelect = viewModel::setSort)
                 },
                 scrollBehavior = scrollBehavior,
             )
@@ -213,33 +205,84 @@ fun RulesScreen(
             ),
             verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap),
         ) {
-            if (ui.sections.isEmpty()) {
+            item("presets") { PresetsLink(ui.presets, onOpenPresets) }
+            if (ui.mine.isEmpty()) {
                 item("empty") {
                     EmptyState(Icons.AutoMirrored.Filled.List, stringResource(R.string.rules_empty))
                 }
             }
-            RuleSection.values().forEach { section ->
-                val rules = ui.sections[section].orEmpty()
-                if (rules.isNotEmpty()) {
-                    item("header_${section.name}") {
-                        SectionHeader(stringResource(sectionTitle(section)))
-                    }
-                    itemsIndexed(rules, key = { _, rule -> rule.id }) { i, rule ->
-                        RuleRow(
-                            rule = rule,
-                            index = i,
-                            count = rules.size,
-                            modifier = Modifier.animateItem(),
-                            levelColors = ui.levelColors,
-                            invalidRegex = rule.id in ui.invalidRegexIds,
-                            onToggle = { viewModel.setEnabled(rule, it) },
-                            onClick = { onEdit(rule.id) },
-                            onDelete = { onFailed -> viewModel.delete(rule, onFailed) },
-                        )
-                    }
-                }
-            }
+            ruleSection(RuleSection.MINE, ui, viewModel, onEdit)
         }
+    }
+}
+
+/** Opens the starter rules page. */
+@Composable
+private fun PresetsLink(presets: List<Rule>, onClick: () -> Unit) {
+    SegmentedListItem(
+        onClick = onClick,
+        shapes = ListItemDefaults.segmentedShapes(0, 1),
+        colors = segmentColors(),
+        leadingContent = { ShapedIcon(Icons.Filled.AutoAwesome, size = 44.dp) },
+        trailingContent = { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null) },
+        supportingContent = {
+            Text(
+                if (presets.isEmpty()) {
+                    stringResource(R.string.rules_presets_none_added)
+                } else {
+                    stringResource(R.string.rules_presets_summary, presets.count { it.enabled }, presets.size)
+                }
+            )
+        },
+    ) {
+        Text(stringResource(R.string.rules_presets_title))
+    }
+}
+
+/** Offers undo after each delete made on this screen. */
+@Composable
+internal fun DeletedRuleSnackbar(viewModel: RulesViewModel, snackbarHost: SnackbarHostState) {
+    val deletedMessage = stringResource(R.string.rules_deleted)
+    val undoLabel = stringResource(R.string.rules_undo)
+
+    LaunchedEffect(viewModel) {
+        viewModel.deleted.collect { rule ->
+            snackbarHost.currentSnackbarData?.dismiss()
+            val result = snackbarHost.showSnackbar(
+                message = deletedMessage,
+                actionLabel = undoLabel,
+                withDismissAction = true,
+                duration = SnackbarDuration.Long,
+            )
+            if (result == SnackbarResult.ActionPerformed) viewModel.restore(rule)
+        }
+    }
+}
+
+/** Header and rows of [section]; nothing when it has no rules. */
+internal fun LazyListScope.ruleSection(
+    section: RuleSection,
+    ui: RulesUiState,
+    viewModel: RulesViewModel,
+    onEdit: (Long) -> Unit,
+) {
+    val rules = ui.sections[section].orEmpty()
+    if (rules.isEmpty()) return
+    item("header_${section.name}") {
+        SectionHeader(stringResource(sectionTitle(section)))
+    }
+    itemsIndexed(rules, key = { _, rule -> rule.id }) { i, rule ->
+        RuleRow(
+            rule = rule,
+            index = i,
+            count = rules.size,
+            modifier = Modifier.animateItem(),
+            levelColors = ui.levelColors,
+            invalidRegex = rule.id in ui.invalidRegexIds,
+            onToggle = { viewModel.setEnabled(rule, it) },
+            onClick = { onEdit(rule.id) },
+            onDelete = { onFailed -> viewModel.delete(rule, onFailed) },
+        )
     }
 }
 
@@ -338,14 +381,14 @@ private fun RuleRow(
                 }
             },
         ) {
-            Text(rule.name, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(rule.displayName(LocalContext.current.resources), maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
 }
 
 /** Action icon; a prioritizing rule takes the color of its level. */
 @Composable
-private fun RuleIcon(rule: Rule, levelColors: Map<Level, Int>) {
+internal fun RuleIcon(rule: Rule, levelColors: Map<Level, Int>) {
     val levelColor = if (rule.action == RuleAction.PRIORITIZE) rule.level?.let { levelColors[it] } else null
     val container = if (levelColor != null) Color(levelColor) else MaterialTheme.colorScheme.secondaryContainer
     ShapedIcon(

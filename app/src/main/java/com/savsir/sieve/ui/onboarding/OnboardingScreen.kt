@@ -72,6 +72,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.savsir.sieve.R
+import com.savsir.sieve.core.presets.displayName
 import com.savsir.sieve.service.SieveListenerService
 import com.savsir.sieve.ui.components.SieveTopBar
 import com.savsir.sieve.ui.components.pageColor
@@ -416,7 +417,7 @@ private fun PresetSection(@StringRes title: Int, items: List<PresetItem>, state:
                 onCheckedChange = null,
                 enabled = !state.presetsInstalled,
             )
-            Text(item.rule.name, style = MaterialTheme.typography.bodyMedium)
+            Text(item.rule.displayName(LocalContext.current.resources), style = MaterialTheme.typography.bodyMedium)
         }
     }
 }

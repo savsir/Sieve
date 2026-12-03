@@ -7,6 +7,7 @@ import androidx.lifecycle.viewModelScope
 import com.savsir.sieve.core.model.DecisionKind
 import com.savsir.sieve.core.model.Level
 import com.savsir.sieve.core.model.LevelColors
+import com.savsir.sieve.core.model.Rule
 import com.savsir.sieve.data.AppContainer
 import com.savsir.sieve.data.history.HistoryRecord
 import com.savsir.sieve.service.AppInfoCache
@@ -32,7 +33,7 @@ data class HistoryUiState(
     val pkg: String? = null,
     /** (package, label) pairs for every package in history, plus the selected package. */
     val packages: List<Pair<String, String>> = emptyList(),
-    val ruleNames: Map<Long, String> = emptyMap(),
+    val rules: Map<Long, Rule> = emptyMap(),
     val levelColors: Map<Level, Int> = LevelColors.DEFAULT,
 )
 
@@ -64,7 +65,7 @@ class HistoryViewModel(
                     filter = f,
                     pkg = p,
                     packages = pkgs,
-                    ruleNames = rules.associate { it.id to it.name },
+                    rules = rules.associateBy { it.id },
                     levelColors = settings.levelColors,
                 )
             }
