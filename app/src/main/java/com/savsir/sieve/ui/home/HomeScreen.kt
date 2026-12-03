@@ -99,7 +99,7 @@ fun HomeScreen(viewModel: HomeViewModel, onOpenHistory: () -> Unit) {
     Scaffold(
         modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
         topBar = {
-            SieveTopBar(title = stringResource(R.string.nav_home), scrollBehavior = scrollBehavior)
+            SieveTopBar(title = stringResource(R.string.app_name), scrollBehavior = scrollBehavior)
         },
         containerColor = pageColor,
     ) { padding ->
