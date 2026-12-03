@@ -34,7 +34,11 @@ class ConditionMatcher {
         if (!textMatches(rule.title, n.title)) return false
         if (!textMatches(rule.text, n.text)) return false
         if (!textMatches(rule.sender, n.sender ?: n.title)) return false
-        if (rule.requiresAmount && !hasAmount(n.title + " " + n.text)) return false
+        if (rule.requiresAmount || rule.minAmount != null) {
+            val content = n.title + " " + n.text
+            if (!hasAmount(content)) return false
+            if (rule.minAmount != null && (firstAmount(content) ?: return false) < rule.minAmount) return false
+        }
         if (rule.requiresRedacted && !n.isRedacted) return false
         return true
     }
@@ -83,8 +87,34 @@ class ConditionMatcher {
         private const val NUM = "(?:\\d[\\d.,]*\\d|\\d)"
         /** Kotlin's RegexOption has no UNICODE_CASE, so flags go through java.util.regex directly. */
         private const val CI_FLAGS = Pattern.CASE_INSENSITIVE or Pattern.UNICODE_CASE
-        private val amountRegex = Pattern.compile("$CUR\\s?$NUM|$NUM\\s?$CUR", CI_FLAGS).toRegex()
+        /** The lookahead reads "card 1234 ₺80" as ₺80, not as 1234 ₺. */
+        private val amountRegex =
+            Pattern.compile("$CUR\\s?($NUM)|($NUM)\\s?$CUR(?!\\d)", CI_FLAGS).toRegex()
 
         fun hasAmount(text: String): Boolean = amountRegex.containsMatchIn(text)
+
+        /**
+         * The first amount in [text], ignoring its currency. Later amounts are skipped on purpose: bank
+         * messages name the transaction first and often end with the remaining balance or limit.
+         */
+        fun firstAmount(text: String): Double? {
+            val groups = amountRegex.find(text)?.groupValues ?: return null
+            return parseNumber(groups[1].ifEmpty { groups[2] })
+        }
+
+        /** Reads both 1.250,50 and 1,250.50; a lone separator before exactly three digits groups thousands. */
+        private fun parseNumber(s: String): Double? {
+            val last = s.indexOfLast { it == '.' || it == ',' }
+            if (last < 0) return s.toDoubleOrNull()
+            val mixed = '.' in s && ',' in s
+            val repeated = s.indexOf(s[last]) != last
+            val isDecimal = !repeated && (mixed || s.length - last - 1 != 3)
+            fun digits(part: String) = part.filter { it != '.' && it != ',' }
+            return if (isDecimal) {
+                (digits(s.substring(0, last)) + "." + s.substring(last + 1)).toDoubleOrNull()
+            } else {
+                digits(s).toDoubleOrNull()
+            }
+        }
     }
 }

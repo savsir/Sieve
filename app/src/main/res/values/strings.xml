@@ -187,6 +187,9 @@
     <string name="rule_help">Help</string>
     <string name="rule_help_title">How conditions work</string>
     <string name="rule_help_close">Got it</string>
+    <string name="rule_min_amount">Minimum amount (optional)</string>
+    <string name="rule_min_amount_hint">e.g. 1000</string>
+    <string name="rule_min_amount_desc">Leave empty for any amount. Compares the first amount in the notification; currencies are not converted.</string>
     <string name="rule_help_contains">The text is searched as one phrase. “parcel delivered” matches only when the two words appear side by side, in that order. Commas are not separators: they are searched too. Upper/lower case and Turkish characters make no difference (Şifre = sifre).</string>
     <string name="rule_help_regex">To search for several words, switch to Regex:</string>
     <string name="rule_help_regex_any">Any of the words appears (OR).</string>

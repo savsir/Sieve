@@ -24,6 +24,7 @@ class RuleEntityMapperTest {
             text = TextCondition(MatchMode.REGEX, "\\d{6}"),
             sender = TextCondition(MatchMode.CONTAINS, "BANK"),
             requiresAmount = true,
+            minAmount = 1_000L,
             requiresRedacted = true,
             timeWindow = TimeWindow(22 * 60, 6 * 60, setOf(DayOfWeek.MONDAY, DayOfWeek.SUNDAY)),
             action = RuleAction.PRIORITIZE,

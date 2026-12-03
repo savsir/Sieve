@@ -10,6 +10,7 @@ import com.savsir.sieve.core.model.TimeWindow
 import java.time.DayOfWeek
 import java.time.ZoneId
 import java.time.ZonedDateTime
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
@@ -48,6 +49,7 @@ class ConditionMatcherTest {
         text: TextCondition? = null,
         sender: TextCondition? = null,
         requiresAmount: Boolean = false,
+        minAmount: Long? = null,
         requiresRedacted: Boolean = false,
         timeWindow: TimeWindow? = null,
     ) = Rule(
@@ -57,6 +59,7 @@ class ConditionMatcherTest {
         text = text,
         sender = sender,
         requiresAmount = requiresAmount,
+        minAmount = minAmount,
         requiresRedacted = requiresRedacted,
         timeWindow = timeWindow,
         action = RuleAction.BLOCK,
@@ -127,6 +130,36 @@ class ConditionMatcherTest {
         val r = rule(requiresAmount = true)
         assertTrue(matcher.matches(r, snap(title = "Harcama", text = "150 TL"), now))
         assertFalse(matcher.matches(r, snap(title = "Kod", text = "482913"), now))
+    }
+
+    @Test
+    fun firstAmountParsesNumberFormats() {
+        mapOf(
+            "80 TL" to 80.0,
+            "15000 TL" to 15_000.0,
+            "15.000 TL" to 15_000.0,
+            "1.250,50 TL" to 1_250.5,
+            "\$1,250.50" to 1_250.5,
+            "1.250.000 TL" to 1_250_000.0,
+            "\$12.99" to 12.99,
+            "TRY 50,00" to 50.0,
+            "1234 ile biten kart ₺80" to 80.0,
+            "Kart 1234 ₺80,00" to 80.0,
+            "15.000 TL 3 taksit" to 15_000.0,
+        ).forEach { (text, expected) ->
+            assertEquals(text, expected, ConditionMatcher.firstAmount(text)!!, 0.001)
+        }
+        assertNull(ConditionMatcher.firstAmount("Kod: 482913"))
+    }
+
+    @Test
+    fun minAmountComparesTheFirstAmount() {
+        val r = rule(requiresAmount = true, minAmount = 1_000L)
+        assertTrue(matcher.matches(r, snap(text = "15.000,00 TL harcama yapıldı"), now))
+        assertTrue(matcher.matches(r, snap(text = "1.000 TL harcama yapıldı"), now))
+        assertFalse(matcher.matches(r, snap(text = "999,99 TL harcama yapıldı"), now))
+        assertFalse(matcher.matches(r, snap(text = "80 TL harcama yapıldı. Kalan limit: 45.000 TL"), now))
+        assertFalse(matcher.matches(r, snap(text = "Harcama yapıldı"), now))
     }
 
     @Test

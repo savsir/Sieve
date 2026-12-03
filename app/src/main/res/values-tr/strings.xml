@@ -187,6 +187,9 @@
     <string name="rule_help">Yardım</string>
     <string name="rule_help_title">Koşullar nasıl çalışır?</string>
     <string name="rule_help_close">Anladım</string>
+    <string name="rule_min_amount">En az tutar (isteğe bağlı)</string>
+    <string name="rule_min_amount_hint">ör. 1000</string>
+    <string name="rule_min_amount_desc">Boş bırakılırsa her tutar eşleşir. Bildirimdeki ilk tutara bakılır; para birimleri çevrilmez.</string>
     <string name="rule_help_contains">Yazdığınız metin tek bir ifade olarak aranır. “kargo teslim” yalnızca iki kelime yan yana ve bu sırayla geçerse eşleşir. Virgül ayırıcı değildir, o da aranır. Büyük/küçük harf ve Türkçe karakterler fark etmez (Şifre = sifre).</string>
     <string name="rule_help_regex">Birden fazla kelime aramak için Regex moduna geçin:</string>
     <string name="rule_help_regex_any">Kelimelerden herhangi biri geçsin (VEYA).</string>

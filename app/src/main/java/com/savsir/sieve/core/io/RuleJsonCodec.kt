@@ -31,12 +31,16 @@ object RuleJsonCodec {
     }
 
     private const val MAX_IMPORT_RULES = 500
+    private const val MAX_MIN_AMOUNT = 999_999_999L
     private const val MIN_THROTTLE_MS = 60_000L
     private const val MAX_THROTTLE_MS = 31_536_000_000L
 
     /** Keeps presetId, but forces the fields into the ranges the editor allows. */
     private fun sanitize(r: Rule): Rule {
+        val minAmount = r.minAmount?.takeIf { it > 0 }?.coerceAtMost(MAX_MIN_AMOUNT)
         var out = r.copy(
+            requiresAmount = r.requiresAmount || minAmount != null,
+            minAmount = minAmount,
             source = RuleSource.IMPORT,
             id = 0,
             hitCount = 0,
@@ -77,6 +81,7 @@ fun Rule.identityKey(): String {
         c(sender),
         action.name,
         requiresAmount.toString(),
+        minAmount?.toString() ?: "",
         requiresRedacted.toString(),
         timeWindow?.let { "${it.startMinute}-${it.endMinute}:${it.days.sorted().joinToString(",")}" } ?: "",
     ).joinToString("|")

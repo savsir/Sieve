@@ -30,7 +30,8 @@ const val SMS_PACKAGE_TOKEN = "@sms"
 /**
  * Invariants (validated elsewhere, not here): [level] is required iff [action] is
  * [RuleAction.PRIORITIZE]; [throttleWindowMs] is required iff [action] is [RuleAction.THROTTLE];
- * [packages] must not be empty when [action] is [RuleAction.ALLOWLIST].
+ * [packages] must not be empty when [action] is [RuleAction.ALLOWLIST];
+ * [minAmount] (whole units, any currency) is only set together with [requiresAmount].
  * A prioritized notification is posted at exactly the highest [level] among its matched rules.
  */
 @Serializable
@@ -43,6 +44,7 @@ data class Rule(
     val text: TextCondition? = null,
     val sender: TextCondition? = null,
     val requiresAmount: Boolean = false,
+    val minAmount: Long? = null,
     val requiresRedacted: Boolean = false,
     val timeWindow: TimeWindow? = null,
     val action: RuleAction,

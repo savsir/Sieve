@@ -24,6 +24,8 @@ data class RuleEntity(
     val hitCount: Long,
     val lastHitAt: Long?,
     val requiresAmount: Boolean,
+    /** Added in schema version 2. */
+    val minAmount: Long?,
     val requiresRedacted: Boolean,
     /** JSON array of package names. */
     val packages: String,
@@ -44,6 +46,7 @@ fun RuleEntity.toModel(): Rule = Rule(
     text = RuleJson.decodeCondition(text),
     sender = RuleJson.decodeCondition(sender),
     requiresAmount = requiresAmount,
+    minAmount = minAmount,
     requiresRedacted = requiresRedacted,
     timeWindow = RuleJson.decodeTimeWindow(timeWindow),
     action = action,
@@ -67,6 +70,7 @@ fun Rule.toEntity(): RuleEntity = RuleEntity(
     hitCount = hitCount,
     lastHitAt = lastHitAt,
     requiresAmount = requiresAmount,
+    minAmount = minAmount,
     requiresRedacted = requiresRedacted,
     packages = RuleJson.encodePackages(packages),
     title = RuleJson.encodeCondition(title),

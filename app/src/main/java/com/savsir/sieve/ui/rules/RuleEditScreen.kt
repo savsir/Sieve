@@ -363,6 +363,21 @@ fun RuleEditScreen(viewModel: RuleEditViewModel, onClose: () -> Unit) {
                         description = R.string.rule_requires_amount_desc,
                         checked = f.requiresAmount,
                     ) { v -> viewModel.update { it.copy(requiresAmount = v) } }
+                    AnimatedVisibility(visible = f.requiresAmount) {
+                        OutlinedTextField(
+                            value = f.minAmount,
+                            onValueChange = { v ->
+                                viewModel.update { it.copy(minAmount = v.filter(Char::isDigit).take(9)) }
+                            },
+                            label = { Text(stringResource(R.string.rule_min_amount)) },
+                            placeholder = { Text(stringResource(R.string.rule_min_amount_hint)) },
+                            prefix = { Text("≥") },
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            supportingText = { Text(stringResource(R.string.rule_min_amount_desc)) },
+                            modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
+                        )
+                    }
                     ToggleRow(
                         icon = Icons.Filled.VisibilityOff,
                         title = R.string.rule_requires_redacted,

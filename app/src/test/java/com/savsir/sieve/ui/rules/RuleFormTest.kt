@@ -83,6 +83,7 @@ class RuleFormTest {
             text = TextCondition(MatchMode.REGEX, "\\d{6}"),
             sender = TextCondition(MatchMode.CONTAINS, "bank"),
             requiresAmount = true,
+            minAmount = 1_000L,
             requiresRedacted = true,
             timeWindow = TimeWindow(22 * 60, 7 * 60, setOf(DayOfWeek.MONDAY, DayOfWeek.FRIDAY)),
             action = RuleAction.PRIORITIZE,
@@ -102,6 +103,15 @@ class RuleFormTest {
             throttleWindowMs = 10 * 60_000L,
         )
         assertEquals(throttle, RuleForm.from(throttle).toRule())
+    }
+
+    @Test
+    fun minAmountIsOptionalAndNeedsTheAmountSwitch() {
+        val form = valid().copy(requiresAmount = true, minAmount = "1000")
+        assertEquals(1_000L, form.toRule().minAmount)
+        assertEquals(null, form.copy(minAmount = "").toRule().minAmount)
+        assertEquals(null, form.copy(minAmount = "0").toRule().minAmount)
+        assertEquals(null, form.copy(requiresAmount = false).toRule().minAmount)
     }
 
     @Test

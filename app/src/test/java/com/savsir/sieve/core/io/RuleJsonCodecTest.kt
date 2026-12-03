@@ -87,6 +87,22 @@ class RuleJsonCodecTest {
     }
 
     @Test
+    fun minAmountSurvivesImportAndSeparatesRules() {
+        val large = sample().copy(minAmount = 1_000L)
+        assertEquals(1_000L, RuleJsonCodec.decode(RuleJsonCodec.encode(listOf(large))).getOrThrow().single().minAmount)
+        assertEquals(listOf(large), RuleJsonCodec.dedupe(listOf(sample()), listOf(large)))
+    }
+
+    @Test
+    fun importNormalizesMinAmount() {
+        fun import(rule: Rule) = RuleJsonCodec.decode(RuleJsonCodec.encode(listOf(rule))).getOrThrow().single()
+        val noSwitch = import(sample().copy(requiresAmount = false, minAmount = 500L))
+        assertTrue(noSwitch.requiresAmount)
+        assertEquals(500L, noSwitch.minAmount)
+        assertEquals(null, import(sample().copy(minAmount = -5L)).minAmount)
+    }
+
+    @Test
     fun invalidRegexImportedAsIs() {
         val bad = sample(text = "(unclosed")
         val back = RuleJsonCodec.decode(RuleJsonCodec.encode(listOf(bad))).getOrThrow()
