@@ -33,6 +33,7 @@ import androidx.compose.material3.ShortNavigationBar
 import androidx.compose.material3.ShortNavigationBarItem
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -43,6 +44,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.IntOffset
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
@@ -72,6 +74,7 @@ import com.savsir.sieve.ui.rules.RulesViewModel
 import com.savsir.sieve.ui.settings.AboutScreen
 import com.savsir.sieve.ui.settings.BackgroundScreen
 import com.savsir.sieve.ui.settings.DataSettingsScreen
+import com.savsir.sieve.ui.settings.DigestSettingsScreen
 import com.savsir.sieve.ui.settings.IgnoredAppsScreen
 import com.savsir.sieve.ui.settings.LevelSettingsScreen
 import com.savsir.sieve.ui.settings.SensitiveAccessScreen
@@ -102,11 +105,14 @@ sealed interface Route {
         val prefillSender: String? = null,
         val prefillName: String? = null,
         val prefillStack: Boolean = false,
+        val duplicateFromId: Long = 0L,
     ) : Route
 
     @Serializable data object Settings : Route
 
     @Serializable data object LevelSettings : Route
+
+    @Serializable data object DigestSettings : Route
 
     @Serializable data object UnmonitoredApps : Route
 
@@ -140,6 +146,7 @@ private fun NavBackStackEntry.isDetail(): Boolean =
     destination.hasRoute<Route.RuleEdit>() ||
         destination.hasRoute<Route.PresetRules>() ||
         destination.hasRoute<Route.LevelSettings>() ||
+        destination.hasRoute<Route.DigestSettings>() ||
         destination.hasRoute<Route.UnmonitoredApps>() ||
         destination.hasRoute<Route.IgnoredApps>() ||
         destination.hasRoute<Route.SensitiveAccess>() ||
@@ -190,6 +197,16 @@ fun SieveNavHost() {
     }
 
     val navController = rememberNavController()
+    val pendingHistoryFilter by app.container.pendingHistoryFilter.collectAsStateWithLifecycle()
+    LaunchedEffect(pendingHistoryFilter, done) {
+        if (pendingHistoryFilter != null && done && navController.currentDestination?.hasRoute<Route.History>() != true) {
+            navController.navigate(Route.History) {
+                popUpTo<Route.Home> { saveState = true }
+                launchSingleTop = true
+                restoreState = true
+            }
+        }
+    }
     val backStackEntry by navController.currentBackStackEntryAsState()
     val destination = backStackEntry?.destination
     val showBar = destination != null && topLevels.any { t -> destination.hierarchy.any { it.hasRoute(t.routeClass) } }
@@ -205,7 +222,7 @@ fun SieveNavHost() {
             if (showBar) {
                 ShortNavigationBar {
                     topLevels.forEach { t ->
-                        val selected = destination?.hierarchy?.any { it.hasRoute(t.routeClass) } == true
+                        val selected = destination.hierarchy.any { it.hasRoute(t.routeClass) }
                         ShortNavigationBarItem(
                             selected = selected,
                             onClick = {
@@ -269,6 +286,14 @@ fun SieveNavHost() {
                             Route.RuleEdit(id = 0, prefillPackage = pkg, prefillName = ruleName, prefillStack = true)
                         ) { launchSingleTop = true }
                     },
+                    onOpenHistory = { kind ->
+                        app.container.pendingHistoryFilter.value = kind
+                        navController.navigate(Route.History) {
+                            popUpTo<Route.Home> { saveState = true }
+                            launchSingleTop = true
+                            restoreState = true
+                        }
+                    },
                 )
             }
             composable<Route.History> {
@@ -287,6 +312,7 @@ fun SieveNavHost() {
                             )
                         )
                     },
+                    onEditRule = { id -> navController.navigate(Route.RuleEdit(id)) { launchSingleTop = true } },
                 )
             }
             composable<Route.Rules> {
@@ -326,11 +352,18 @@ fun SieveNavHost() {
                                 route.prefillSender,
                                 route.prefillName,
                                 route.prefillStack,
+                                duplicateFromId = route.duplicateFromId,
                             )
                         }
                     },
                 )
-                DetailScreen { RuleEditScreen(viewModel = vm, onClose = { navController.popBackStack() }) }
+                DetailScreen {
+                    RuleEditScreen(
+                        viewModel = vm,
+                        onClose = { navController.popBackStack() },
+                        onDuplicate = { srcId -> navController.navigate(Route.RuleEdit(id = 0L, duplicateFromId = srcId)) },
+                    )
+                }
             }
             composable<Route.Settings> {
                 val vm: SettingsViewModel = viewModel(
@@ -347,11 +380,16 @@ fun SieveNavHost() {
                     onOpenData = { open(Route.DataSettings) },
                     onOpenAbout = { open(Route.About) },
                     onRerunOnboarding = { open(Route.Onboarding) },
+                    onOpenDigest = { open(Route.DigestSettings) },
                 )
             }
             composable<Route.LevelSettings> { entry ->
                 val vm = settingsViewModel(navController, entry, app)
                 DetailScreen { LevelSettingsScreen(viewModel = vm, onBack = { navController.popBackStack() }) }
+            }
+            composable<Route.DigestSettings> { entry ->
+                val vm = settingsViewModel(navController, entry, app)
+                DetailScreen { DigestSettingsScreen(viewModel = vm, onBack = { navController.popBackStack() }) }
             }
             composable<Route.IgnoredApps> { entry ->
                 val vm = settingsViewModel(navController, entry, app)
