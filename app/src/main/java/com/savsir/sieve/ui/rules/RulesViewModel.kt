@@ -93,6 +93,7 @@ data class RulesUiState(
     val sort: RuleSort = RuleSort.ADDED,
     /** Matches from every section, starter rules included; null when not searching. */
     val results: Map<RuleSection, List<Rule>>? = null,
+    val falseAlarmCounts: Map<Long, Int> = emptyMap(),
 ) {
     val mine: List<Rule> get() = sections[RuleSection.MINE].orEmpty()
     val presets: List<Rule> get() = PRESET_SECTIONS.flatMap { sections[it].orEmpty() }
@@ -109,15 +110,19 @@ class RulesViewModel(private val container: AppContainer, private val app: Appli
     private val allRules: Flow<RulesUiState> = combine(
         container.rules.rules,
         container.settings.settings,
-    ) { rules, settings ->
+        container.history.observeNegativeFeedbackCounts(),
+    ) { rules, settings, falseAlarms ->
         fun bad(c: TextCondition?) =
             c != null && c.mode == MatchMode.REGEX && c.pattern.isNotBlank() && container.matcher.regexError(c.pattern) != null
         RulesUiState(
             loaded = true,
             sections = sortRules(rules, settings.ruleSort) { it.displayName(app.resources) }.groupBy { sectionOf(it) },
-            invalidRegexIds = rules.filter { bad(it.title) || bad(it.text) || bad(it.sender) }.map { it.id }.toSet(),
+            invalidRegexIds = rules.filter {
+                bad(it.title) || bad(it.text) || bad(it.sender) || bad(it.anyText) || bad(it.exclude)
+            }.map { it.id }.toSet(),
             levelColors = settings.levelColors,
             sort = settings.ruleSort,
+            falseAlarmCounts = falseAlarms,
         )
     }
 
@@ -153,8 +158,14 @@ class RulesViewModel(private val container: AppContainer, private val app: Appli
 
     /** Name, conditions and app names of [rule]. */
     private fun searchFields(rule: Rule): List<String?> =
-        listOf(rule.displayName(app.resources), rule.title?.pattern, rule.text?.pattern, rule.sender?.pattern) +
-            rule.packages.map { if (it == SMS_PACKAGE_TOKEN) app.getString(R.string.rule_app_sms) else appInfo.label(it) }
+        listOf(
+            rule.displayName(app.resources),
+            rule.anyText?.pattern,
+            rule.title?.pattern,
+            rule.text?.pattern,
+            rule.sender?.pattern,
+            rule.exclude?.pattern,
+        ) + rule.packages.map { if (it == SMS_PACKAGE_TOKEN) app.getString(R.string.rule_app_sms) else appInfo.label(it) }
 
     fun setSort(sort: RuleSort) {
         viewModelScope.launch {
@@ -197,6 +208,7 @@ class RulesViewModel(private val container: AppContainer, private val app: Appli
         viewModelScope.launch {
             try {
                 container.rules.delete(rule.id)
+                container.removeRuleThrottle(rule.id)
                 _deleted.send(rule)
             } catch (e: CancellationException) {
                 throw e

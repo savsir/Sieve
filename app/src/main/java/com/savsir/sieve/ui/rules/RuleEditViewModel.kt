@@ -4,7 +4,11 @@ import android.app.Application
 import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.savsir.sieve.R
 import com.savsir.sieve.core.engine.ConditionMatcher
+import com.savsir.sieve.core.engine.RuleEngine
+import com.savsir.sieve.core.engine.ThrottleTracker
+import com.savsir.sieve.core.model.DecisionKind
 import com.savsir.sieve.core.model.Level
 import com.savsir.sieve.core.model.LevelColors
 import com.savsir.sieve.core.model.MatchMode
@@ -15,8 +19,12 @@ import com.savsir.sieve.core.model.TextCondition
 import com.savsir.sieve.core.model.TimeWindow
 import com.savsir.sieve.core.presets.displayName
 import com.savsir.sieve.data.AppContainer
+import com.savsir.sieve.data.history.HistoryRecord
 import com.savsir.sieve.service.AppInfoCache
+import java.text.Collator
 import java.time.DayOfWeek
+import java.time.Instant
+import java.time.ZoneId
 import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.FlowPreview
@@ -36,9 +44,11 @@ enum class RuleFormError {
     NAME_EMPTY,
     LEVEL_REQUIRED,
     THROTTLE_WINDOW_REQUIRED,
+    INVALID_ANY_TEXT_REGEX,
     INVALID_TITLE_REGEX,
     INVALID_TEXT_REGEX,
     INVALID_SENDER_REGEX,
+    INVALID_EXCLUDE_REGEX,
     NO_CONDITION,
     ALLOWLIST_APPS_REQUIRED,
 }
@@ -49,12 +59,16 @@ data class RuleForm(
     val name: String = "",
     val enabled: Boolean = true,
     val packages: Set<String> = emptySet(),
+    val anyTextMode: MatchMode = MatchMode.CONTAINS,
+    val anyTextPattern: String = "",
     val titleMode: MatchMode = MatchMode.CONTAINS,
     val titlePattern: String = "",
     val textMode: MatchMode = MatchMode.CONTAINS,
     val textPattern: String = "",
     val senderMode: MatchMode = MatchMode.CONTAINS,
     val senderPattern: String = "",
+    val excludeMode: MatchMode = MatchMode.CONTAINS,
+    val excludePattern: String = "",
     val requiresAmount: Boolean = false,
     /** Minimum amount in whole units, as typed; blank or zero means any amount. */
     val minAmount: String = "",
@@ -67,6 +81,7 @@ data class RuleForm(
     val level: Level? = Level.HIGH,
     /** Throttle window in minutes, as typed. */
     val throttleMinutes: String = "",
+    val throttlePerApp: Boolean = false,
     val source: RuleSource = RuleSource.USER,
     val presetId: String? = null,
     val hitCount: Long = 0,
@@ -83,10 +98,13 @@ data class RuleForm(
         }
         fun bad(mode: MatchMode, pattern: String) =
             mode == MatchMode.REGEX && pattern.isNotBlank() && matcher.regexError(pattern) != null
+        if (bad(anyTextMode, anyTextPattern)) errors += RuleFormError.INVALID_ANY_TEXT_REGEX
         if (bad(titleMode, titlePattern)) errors += RuleFormError.INVALID_TITLE_REGEX
         if (bad(textMode, textPattern)) errors += RuleFormError.INVALID_TEXT_REGEX
         if (bad(senderMode, senderPattern)) errors += RuleFormError.INVALID_SENDER_REGEX
-        if (packages.isEmpty() && titlePattern.isBlank() && textPattern.isBlank() && senderPattern.isBlank() &&
+        if (bad(excludeMode, excludePattern)) errors += RuleFormError.INVALID_EXCLUDE_REGEX
+        if (packages.isEmpty() && anyTextPattern.isBlank() && titlePattern.isBlank() &&
+            textPattern.isBlank() && senderPattern.isBlank() &&
             !requiresAmount && !requiresRedacted && !timeEnabled
         ) {
             errors += RuleFormError.NO_CONDITION
@@ -106,6 +124,8 @@ data class RuleForm(
             title = cond(titleMode, titlePattern),
             text = cond(textMode, textPattern),
             sender = cond(senderMode, senderPattern),
+            anyText = cond(anyTextMode, anyTextPattern),
+            exclude = cond(excludeMode, excludePattern),
             requiresAmount = requiresAmount,
             minAmount = if (requiresAmount) minAmount.trim().toLongOrNull()?.takeIf { it > 0 } else null,
             requiresRedacted = requiresRedacted,
@@ -117,6 +137,7 @@ data class RuleForm(
             } else {
                 null
             },
+            throttlePerApp = action == RuleAction.THROTTLE && throttlePerApp,
             source = source,
             presetId = presetId,
             hitCount = hitCount,
@@ -136,12 +157,16 @@ fun RuleForm.Companion.from(rule: Rule): RuleForm = RuleForm(
     name = rule.name,
     enabled = rule.enabled,
     packages = rule.packages,
+    anyTextMode = rule.anyText?.mode ?: MatchMode.CONTAINS,
+    anyTextPattern = rule.anyText?.pattern.orEmpty(),
     titleMode = rule.title?.mode ?: MatchMode.CONTAINS,
     titlePattern = rule.title?.pattern.orEmpty(),
     textMode = rule.text?.mode ?: MatchMode.CONTAINS,
     textPattern = rule.text?.pattern.orEmpty(),
     senderMode = rule.sender?.mode ?: MatchMode.CONTAINS,
     senderPattern = rule.sender?.pattern.orEmpty(),
+    excludeMode = rule.exclude?.mode ?: MatchMode.CONTAINS,
+    excludePattern = rule.exclude?.pattern.orEmpty(),
     requiresAmount = rule.requiresAmount,
     minAmount = rule.minAmount?.toString().orEmpty(),
     requiresRedacted = rule.requiresRedacted,
@@ -152,6 +177,7 @@ fun RuleForm.Companion.from(rule: Rule): RuleForm = RuleForm(
     action = rule.action,
     level = rule.level,
     throttleMinutes = rule.throttleWindowMs?.let { (it / 60_000L).toString() }.orEmpty(),
+    throttlePerApp = rule.throttlePerApp,
     source = rule.source,
     presetId = rule.presetId,
     hitCount = rule.hitCount,
@@ -159,6 +185,20 @@ fun RuleForm.Companion.from(rule: Rule): RuleForm = RuleForm(
 )
 
 data class AppEntry(val pkg: String, val label: String)
+
+data class DryRunItem(
+    val record: HistoryRecord,
+    val oldDecision: DecisionKind,
+    val newDecision: DecisionKind,
+    val changed: Boolean,
+)
+
+data class DryRunResult(
+    val totalChecked: Int,
+    val matchedCount: Int,
+    val changedCount: Int,
+    val items: List<DryRunItem>,
+)
 
 @OptIn(FlowPreview::class)
 class RuleEditViewModel(
@@ -171,6 +211,7 @@ class RuleEditViewModel(
     prefillName: String? = null,
     /** Starts a new rule as "stack" instead of the default "prioritize". */
     prefillStack: Boolean = false,
+    duplicateFromId: Long = 0L,
 ) : ViewModel() {
     val appInfo = AppInfoCache(app.packageManager)
 
@@ -212,13 +253,19 @@ class RuleEditViewModel(
     private val _apps = MutableStateFlow<List<AppEntry>?>(null)
     val apps: StateFlow<List<AppEntry>?> = _apps
 
+    private val _dryRun = MutableStateFlow<DryRunResult?>(null)
+    val dryRun: StateFlow<DryRunResult?> = _dryRun
+
+    private val _dryRunning = MutableStateFlow(false)
+    val dryRunning: StateFlow<Boolean> = _dryRunning
+
     /** Level colours from the settings, for the level picker. */
     val levelColors: StateFlow<Map<Level, Int>> = container.settings.settings
         .map { it.levelColors }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), LevelColors.DEFAULT)
 
     init {
-        if (ruleId == 0L) {
+        if (ruleId == 0L && duplicateFromId == 0L) {
             val titleCond = prefillTitle?.takeIf { it.isNotBlank() }
             val senderCond = prefillSender?.takeIf { it.isNotBlank() }
             val initial = RuleForm(
@@ -230,6 +277,32 @@ class RuleEditViewModel(
             )
             _initialForm.value = initial
             _form.value = initial
+        } else if (ruleId == 0L) {
+            viewModelScope.launch {
+                try {
+                    val sourceRule = container.rules.rules.first().firstOrNull { it.id == duplicateFromId }
+                    if (sourceRule == null) {
+                        _notFound.value = true
+                    } else {
+                        val copyName = app.getString(R.string.rule_copy_suffix, sourceRule.displayName(app.resources))
+                        val initial = RuleForm.from(sourceRule).copy(
+                            id = 0L,
+                            name = copyName,
+                            source = RuleSource.USER,
+                            presetId = null,
+                            hitCount = 0L,
+                            lastHitAt = null,
+                        )
+                        _initialForm.value = initial
+                        _form.value = initial
+                    }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    Log.w(TAG, "Loading rule failed: ${e.javaClass.simpleName}")
+                    _notFound.value = true
+                }
+            }
         } else {
             viewModelScope.launch {
                 try {
@@ -305,6 +378,7 @@ class RuleEditViewModel(
         viewModelScope.launch {
             try {
                 container.rules.delete(f.id)
+                container.removeRuleThrottle(f.id)
                 onDone()
             } catch (e: CancellationException) {
                 throw e
@@ -317,12 +391,72 @@ class RuleEditViewModel(
         }
     }
 
+    /** Evaluates the current draft rule against recent history using isolated engines. */
+    fun runDryRun() {
+        val f = _form.value ?: return
+        if (_dryRunning.value) return
+        _dryRunning.value = true
+        viewModelScope.launch {
+            try {
+                val result = withContext(Dispatchers.Default) {
+                    val history = container.history.observe(null, null, DRY_RUN_HISTORY_LIMIT).first().asReversed()
+                    val existingRules = container.rules.rules.first()
+                    val draftRule = f.toRule().copy(id = if (f.id != 0L) f.id else -1L, enabled = true)
+                    val draftRules = if (f.id != 0L && existingRules.any { it.id == f.id }) {
+                        existingRules.map { if (it.id == f.id) draftRule else it }
+                    } else {
+                        existingRules + draftRule
+                    }
+                    var currentTime = 0L
+                    val baselineEngine = RuleEngine(container.matcher, ThrottleTracker { currentTime })
+                    val draftEngine = RuleEngine(container.matcher, ThrottleTracker { currentTime })
+                    val zone = ZoneId.systemDefault()
+                    var matchedCount = 0
+                    var changedCount = 0
+                    val collected = ArrayList<DryRunItem>()
+                    for (record in history) {
+                        currentTime = record.snapshot.postedAt
+                        val now = Instant.ofEpochMilli(currentTime).atZone(zone)
+                        val oldDecision = baselineEngine.evaluate(record.snapshot, existingRules, now)
+                        val newDecision = draftEngine.evaluate(record.snapshot, draftRules, now)
+                        val matched = draftRule.id in newDecision.matchedRuleIds ||
+                            container.matcher.matches(draftRule, record.snapshot, now)
+                        val changed = oldDecision.kind != newDecision.kind
+                        if (matched) matchedCount++
+                        if (changed) changedCount++
+                        if (matched || changed) {
+                            collected.add(DryRunItem(record, oldDecision.kind, newDecision.kind, changed))
+                        }
+                    }
+                    DryRunResult(
+                        totalChecked = history.size,
+                        matchedCount = matchedCount,
+                        changedCount = changedCount,
+                        items = collected.asReversed().take(DRY_RUN_DISPLAY_LIMIT),
+                    )
+                }
+                _dryRun.value = result
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w(TAG, "Dry run failed: ${e.javaClass.simpleName}")
+            } finally {
+                _dryRunning.value = false
+            }
+        }
+    }
+
+    fun clearDryRun() {
+        _dryRun.value = null
+    }
+
     @Suppress("DEPRECATION")
     private fun loadInstalledApps(): List<AppEntry> = try {
         val pm = app.packageManager
+        val collator = Collator.getInstance()
         pm.getInstalledApplications(0)
             .map { AppEntry(it.packageName, pm.getApplicationLabel(it).toString().ifBlank { it.packageName }) }
-            .sortedBy { it.label.lowercase() }
+            .sortedWith { a, b -> collator.compare(a.label, b.label) }
     } catch (e: CancellationException) {
         throw e
     } catch (e: Exception) {
@@ -333,10 +467,14 @@ class RuleEditViewModel(
     private companion object {
         const val TAG = "SieveRuleEdit"
         const val DEBOUNCE_MS = 300L
+        const val DRY_RUN_HISTORY_LIMIT = 1000
+        const val DRY_RUN_DISPLAY_LIMIT = 100
         val REGEX_ERRORS = setOf(
+            RuleFormError.INVALID_ANY_TEXT_REGEX,
             RuleFormError.INVALID_TITLE_REGEX,
             RuleFormError.INVALID_TEXT_REGEX,
             RuleFormError.INVALID_SENDER_REGEX,
+            RuleFormError.INVALID_EXCLUDE_REGEX,
         )
     }
 }

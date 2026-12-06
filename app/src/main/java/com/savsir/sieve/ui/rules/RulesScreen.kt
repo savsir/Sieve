@@ -25,6 +25,7 @@ import androidx.compose.material.icons.filled.Block
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.DoneAll
+import androidx.compose.material.icons.filled.Inbox
 import androidx.compose.material.icons.filled.Layers
 import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.SearchOff
@@ -101,6 +102,7 @@ internal fun actionLabel(action: RuleAction): Int = when (action) {
     RuleAction.BLOCK -> R.string.rule_action_block
     RuleAction.STACK -> R.string.rule_action_stack
     RuleAction.THROTTLE -> R.string.rule_action_throttle
+    RuleAction.DIGEST -> R.string.rule_action_digest
     RuleAction.ALLOWLIST -> R.string.rule_action_allowlist
 }
 
@@ -116,6 +118,7 @@ internal fun actionIcon(action: RuleAction): ImageVector = when (action) {
     RuleAction.BLOCK -> Icons.Filled.Block
     RuleAction.STACK -> Icons.Filled.Layers
     RuleAction.THROTTLE -> Icons.Filled.Timer
+    RuleAction.DIGEST -> Icons.Filled.Inbox
     RuleAction.ALLOWLIST -> Icons.Filled.DoneAll
 }
 
@@ -302,6 +305,7 @@ internal fun LazyListScope.ruleSection(
             modifier = Modifier.animateItem(),
             levelColors = ui.levelColors,
             invalidRegex = rule.id in ui.invalidRegexIds,
+            falseAlarms = ui.falseAlarmCounts[rule.id] ?: 0,
             onToggle = { viewModel.setEnabled(rule, it) },
             onClick = { onEdit(rule.id) },
             onDelete = { onFailed -> viewModel.delete(rule, onFailed) },
@@ -316,6 +320,7 @@ private fun RuleRow(
     count: Int,
     levelColors: Map<Level, Int>,
     invalidRegex: Boolean,
+    falseAlarms: Int,
     onToggle: (Boolean) -> Unit,
     onClick: () -> Unit,
     onDelete: (onFailed: () -> Unit) -> Unit,
@@ -393,7 +398,13 @@ private fun RuleRow(
             trailingContent = { SieveSwitch(checked = rule.enabled, onCheckedChange = onToggle) },
             supportingContent = {
                 Column {
-                    Text(pluralStringResource(R.plurals.rules_hits, hits, hits))
+                    val hitsText = pluralStringResource(R.plurals.rules_hits, hits, hits)
+                    val summary = if (falseAlarms > 0) {
+                        "$hitsText · ${stringResource(R.string.rules_false_alarms, falseAlarms)}"
+                    } else {
+                        hitsText
+                    }
+                    Text(summary)
                     if (invalidRegex) {
                         AssistChip(
                             onClick = onClick,

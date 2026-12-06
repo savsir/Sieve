@@ -42,13 +42,16 @@ import androidx.compose.material.icons.automirrored.filled.Notes
 import androidx.compose.material.icons.automirrored.outlined.HelpOutline
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Apps
+import androidx.compose.material.icons.filled.Block
 import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Code
+import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.FilterAlt
+import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Payments
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Save
@@ -104,6 +107,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLocale
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
@@ -124,15 +128,17 @@ import com.savsir.sieve.core.model.SMS_PACKAGE_TOKEN
 import com.savsir.sieve.service.AppInfoCache
 import com.savsir.sieve.ui.components.AppIcon
 import com.savsir.sieve.ui.components.ConnectedChoiceRow
+import com.savsir.sieve.ui.components.DecisionBadge
 import com.savsir.sieve.ui.components.ShapedIcon
 import com.savsir.sieve.ui.components.SieveDetailBar
 import com.savsir.sieve.ui.components.SieveSwitch
+import com.savsir.sieve.ui.components.decisionLabel
 import com.savsir.sieve.ui.components.pageColor
 import com.savsir.sieve.ui.components.segmentColor
 import com.savsir.sieve.ui.components.segmentColors
+import com.savsir.sieve.ui.components.segmentShape
 import java.time.DayOfWeek
 import java.time.format.TextStyle
-import java.util.Locale
 
 private fun formatMinute(minute: Int): String = "%02d:%02d".format(minute / 60, minute % 60)
 
@@ -142,11 +148,16 @@ private fun actionDescription(action: RuleAction): Int = when (action) {
     RuleAction.BLOCK -> R.string.rule_action_block_desc
     RuleAction.STACK -> R.string.rule_action_stack_desc
     RuleAction.THROTTLE -> R.string.rule_action_throttle_desc
+    RuleAction.DIGEST -> R.string.rule_action_digest_desc
     RuleAction.ALLOWLIST -> R.string.rule_action_allowlist_desc
 }
 
 @Composable
-fun RuleEditScreen(viewModel: RuleEditViewModel, onClose: () -> Unit) {
+fun RuleEditScreen(
+    viewModel: RuleEditViewModel,
+    onClose: () -> Unit,
+    onDuplicate: (Long) -> Unit = {},
+) {
     val form by viewModel.form.collectAsStateWithLifecycle()
     val errors by viewModel.visibleErrors.collectAsStateWithLifecycle()
     val notFound by viewModel.notFound.collectAsStateWithLifecycle()
@@ -156,6 +167,8 @@ fun RuleEditScreen(viewModel: RuleEditViewModel, onClose: () -> Unit) {
     val apps by viewModel.apps.collectAsStateWithLifecycle()
     val levelColors by viewModel.levelColors.collectAsStateWithLifecycle()
     val hasUnsavedChanges by viewModel.hasUnsavedChanges.collectAsStateWithLifecycle()
+    val dryRun by viewModel.dryRun.collectAsStateWithLifecycle()
+    val dryRunning by viewModel.dryRunning.collectAsStateWithLifecycle()
 
     var discardDialog by remember { mutableStateOf(false) }
     val requestClose = { if (hasUnsavedChanges && !saving) discardDialog = true else onClose() }
@@ -221,6 +234,13 @@ fun RuleEditScreen(viewModel: RuleEditViewModel, onClose: () -> Unit) {
                         Icon(Icons.AutoMirrored.Outlined.HelpOutline, contentDescription = stringResource(R.string.rule_help))
                     }
                     if (f != null && f.id != 0L) {
+                        IconButton(
+                            onClick = { onDuplicate(f.id) },
+                            shapes = IconButtonDefaults.shapes(),
+                            enabled = !saving,
+                        ) {
+                            Icon(Icons.Filled.ContentCopy, contentDescription = stringResource(R.string.rule_duplicate))
+                        }
                         IconButton(
                             onClick = { deleteDialog = true },
                             shapes = IconButtonDefaults.shapes(),
@@ -329,6 +349,16 @@ fun RuleEditScreen(viewModel: RuleEditViewModel, onClose: () -> Unit) {
             // Conditions
             SectionCard(Icons.Filled.FilterAlt, R.string.rule_conditions, R.string.rule_conditions_desc) {
                 ConditionField(
+                    label = R.string.rule_cond_any_text,
+                    icon = Icons.Filled.Search,
+                    mode = f.anyTextMode,
+                    pattern = f.anyTextPattern,
+                    invalid = RuleFormError.INVALID_ANY_TEXT_REGEX in errors,
+                    errorRes = R.string.rule_error_invalid_any_text_regex,
+                    onMode = { m -> viewModel.update { it.copy(anyTextMode = m) } },
+                    onPattern = { p -> viewModel.update { it.copy(anyTextPattern = p) } },
+                )
+                ConditionField(
                     label = R.string.rule_cond_title,
                     icon = Icons.Filled.Title,
                     mode = f.titleMode,
@@ -354,6 +384,17 @@ fun RuleEditScreen(viewModel: RuleEditViewModel, onClose: () -> Unit) {
                     invalid = RuleFormError.INVALID_SENDER_REGEX in errors,
                     onMode = { m -> viewModel.update { it.copy(senderMode = m) } },
                     onPattern = { p -> viewModel.update { it.copy(senderPattern = p) } },
+                )
+                ConditionField(
+                    label = R.string.rule_cond_exclude,
+                    icon = Icons.Filled.Block,
+                    mode = f.excludeMode,
+                    pattern = f.excludePattern,
+                    invalid = RuleFormError.INVALID_EXCLUDE_REGEX in errors,
+                    errorRes = R.string.rule_error_invalid_exclude_regex,
+                    hintRes = R.string.rule_cond_exclude_desc,
+                    onMode = { m -> viewModel.update { it.copy(excludeMode = m) } },
+                    onPattern = { p -> viewModel.update { it.copy(excludePattern = p) } },
                 )
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                 Column {
@@ -452,28 +493,50 @@ fun RuleEditScreen(viewModel: RuleEditViewModel, onClose: () -> Unit) {
                 }
 
                 AnimatedVisibility(visible = f.action == RuleAction.THROTTLE) {
-                    val throttleError = RuleFormError.THROTTLE_WINDOW_REQUIRED in errors
-                    OutlinedTextField(
-                        value = f.throttleMinutes,
-                        onValueChange = { v ->
-                            viewModel.update { it.copy(throttleMinutes = v.filter(Char::isDigit).take(6)) }
-                        },
-                        label = { Text(stringResource(R.string.rule_throttle_minutes)) },
-                        leadingIcon = { Icon(Icons.Filled.Timer, contentDescription = null) },
-                        suffix = { Text(stringResource(R.string.rule_minutes_suffix)) },
-                        singleLine = true,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                        isError = throttleError,
-                        supportingText = {
-                            Text(
-                                stringResource(
-                                    if (throttleError) R.string.rule_error_throttle_required else R.string.rule_throttle_desc
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        val throttleError = RuleFormError.THROTTLE_WINDOW_REQUIRED in errors
+                        OutlinedTextField(
+                            value = f.throttleMinutes,
+                            onValueChange = { v ->
+                                viewModel.update { it.copy(throttleMinutes = v.filter(Char::isDigit).take(6)) }
+                            },
+                            label = { Text(stringResource(R.string.rule_throttle_minutes)) },
+                            leadingIcon = { Icon(Icons.Filled.Timer, contentDescription = null) },
+                            suffix = { Text(stringResource(R.string.rule_minutes_suffix)) },
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            isError = throttleError,
+                            supportingText = {
+                                Text(
+                                    stringResource(
+                                        if (throttleError) R.string.rule_error_throttle_required else R.string.rule_throttle_desc
+                                    )
                                 )
-                            )
-                        },
-                        modifier = Modifier.fillMaxWidth(),
-                    )
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        ToggleRow(
+                            icon = Icons.Filled.Apps,
+                            title = R.string.rule_throttle_per_app,
+                            description = R.string.rule_throttle_per_app_desc,
+                            checked = f.throttlePerApp,
+                        ) { v -> viewModel.update { it.copy(throttlePerApp = v) } }
+                    }
                 }
+            }
+
+            FilledTonalButton(
+                onClick = { viewModel.runDryRun() },
+                enabled = !dryRunning && !saving,
+                shapes = ButtonDefaults.shapes(),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                if (dryRunning) {
+                    LoadingIndicator(modifier = Modifier.size(18.dp))
+                } else {
+                    Icon(Icons.Filled.History, contentDescription = null, modifier = Modifier.size(18.dp))
+                }
+                Text(stringResource(R.string.rule_test_history), modifier = Modifier.padding(start = 8.dp))
             }
         }
 
@@ -486,6 +549,15 @@ fun RuleEditScreen(viewModel: RuleEditViewModel, onClose: () -> Unit) {
                     viewModel.update { it.copy(packages = if (pkg in it.packages) it.packages - pkg else it.packages + pkg) }
                 },
                 onDismiss = { appPicker = false },
+            )
+        }
+
+        val result = dryRun
+        if (result != null) {
+            DryRunSheet(
+                result = result,
+                appInfo = viewModel.appInfo,
+                onDismiss = { viewModel.clearDryRun() },
             )
         }
     }
@@ -602,6 +674,8 @@ private fun ConditionField(
     mode: MatchMode,
     pattern: String,
     invalid: Boolean,
+    @StringRes errorRes: Int = R.string.rule_error_invalid_regex,
+    @StringRes hintRes: Int? = null,
     onMode: (MatchMode) -> Unit,
     onPattern: (String) -> Unit,
 ) {
@@ -627,7 +701,8 @@ private fun ConditionField(
         singleLine = true,
         isError = invalid,
         supportingText = when {
-            invalid -> ({ Text(stringResource(R.string.rule_error_invalid_regex)) })
+            invalid -> ({ Text(stringResource(errorRes)) })
+            hintRes != null -> ({ Text(stringResource(hintRes)) })
             regex -> ({ Text(stringResource(R.string.rule_cond_hint_regex)) })
             else -> null
         },
@@ -718,7 +793,7 @@ private fun TimeWindowEditor(
                     checked = d in days,
                     onCheckedChange = { onToggleDay(d) },
                     contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
-                ) { Text(d.getDisplayName(TextStyle.SHORT, Locale.getDefault())) }
+                ) { Text(d.getDisplayName(TextStyle.SHORT, LocalLocale.current.platformLocale)) }
             }
         }
         Text(
@@ -866,6 +941,8 @@ private fun ConditionHelpDialog(onDismiss: () -> Unit) {
                 Text(stringResource(R.string.rule_help_regex_case), style = MaterialTheme.typography.bodyMedium)
                 HorizontalDivider()
                 HelpSection(R.string.rule_help_combine_title, R.string.rule_help_combine)
+                HorizontalDivider()
+                HelpSection(R.string.rule_help_any_exclude_title, R.string.rule_help_any_exclude)
             }
         },
         confirmButton = {
@@ -913,6 +990,95 @@ private fun RuleTimePickerDialog(
             TextButton(onClick = onDismiss) { Text(stringResource(R.string.rule_time_cancel)) }
         },
     ) { TimePicker(state = state) }
+}
+
+@Composable
+private fun DryRunSheet(
+    result: DryRunResult,
+    appInfo: AppInfoCache,
+    onDismiss: () -> Unit,
+) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
+        Column(
+            modifier = Modifier.fillMaxHeight(0.85f).padding(horizontal = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Text(stringResource(R.string.rule_dry_run_title), style = MaterialTheme.typography.titleLargeEmphasized)
+            Text(
+                stringResource(
+                    R.string.rule_dry_run_summary,
+                    result.totalChecked,
+                    result.matchedCount,
+                    result.changedCount,
+                ),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            if (result.items.isEmpty()) {
+                Box(Modifier.fillMaxWidth().padding(vertical = 32.dp), contentAlignment = Alignment.Center) {
+                    Text(
+                        stringResource(R.string.rule_dry_run_empty),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            } else {
+                LazyColumn(
+                    modifier = Modifier.weight(1f),
+                    contentPadding = PaddingValues(bottom = 24.dp),
+                    verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap),
+                ) {
+                    itemsIndexed(result.items, key = { _, item -> item.record.id }) { i, item ->
+                        val snap = item.record.snapshot
+                        Surface(
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = segmentShape(i, result.items.size),
+                            color = segmentColor,
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(12.dp),
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                AppIcon(snap.packageName, appInfo, Modifier.size(36.dp))
+                                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                    Text(
+                                        snap.title.ifBlank { snap.appLabel },
+                                        style = MaterialTheme.typography.titleSmallEmphasized,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                    if (snap.text.isNotBlank()) {
+                                        Text(
+                                            snap.text,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    }
+                                }
+                                if (item.changed) {
+                                    Text(
+                                        stringResource(
+                                            R.string.rule_dry_run_changed,
+                                            stringResource(decisionLabel(item.oldDecision)),
+                                            stringResource(decisionLabel(item.newDecision)),
+                                        ),
+                                        style = MaterialTheme.typography.labelSmallEmphasized,
+                                        color = MaterialTheme.colorScheme.primary,
+                                    )
+                                } else {
+                                    DecisionBadge(item.newDecision, levelColor = null)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
 }
 
 /** Outlined, so the level color stays visible on both the checked and the unchecked button. */
