@@ -10,7 +10,7 @@ data class NoisyApp(
     val label: String,
     /** Notifications neither prioritized nor marked as important, whether quieted or let through. */
     val total: Int,
-    /** Blocked, stacked or throttled. */
+    /** Blocked, stacked, throttled or digested. */
     val quieted: Int,
     /** Whether enough still gets through, with no rule for the whole app, to offer one. */
     val suggestRule: Boolean,
@@ -23,11 +23,12 @@ data class WeeklySummary(
     val blocked: Int,
     val stacked: Int,
     val throttled: Int,
+    val digested: Int = 0,
     /** Noisiest first. */
     val topApps: List<NoisyApp>,
 ) {
     /** Everything a rule acted on, so all but the notifications that were let through. */
-    val filtered: Int get() = prioritized + blocked + stacked + throttled
+    val filtered: Int get() = prioritized + blocked + stacked + throttled + digested
 }
 
 /**
@@ -47,7 +48,7 @@ fun buildWeeklySummary(
         .map { it.copy(c = it.c - it.important) }
         .groupBy { it.packageName }
         .map { (pkg, rows) ->
-            val quieted = rows.sum(DecisionKind.BLOCKED, DecisionKind.STACKED, DecisionKind.THROTTLED)
+            val quieted = rows.sum(DecisionKind.BLOCKED, DecisionKind.STACKED, DecisionKind.THROTTLED, DecisionKind.DIGESTED)
             val passed = rows.sum(DecisionKind.PASSED)
             NoisyApp(
                 packageName = pkg,
@@ -67,6 +68,7 @@ fun buildWeeklySummary(
         blocked = counts.sum(DecisionKind.BLOCKED),
         stacked = counts.sum(DecisionKind.STACKED),
         throttled = counts.sum(DecisionKind.THROTTLED),
+        digested = counts.sum(DecisionKind.DIGESTED),
         topApps = topApps,
     )
     return summary.takeIf { it.filtered > 0 || it.topApps.isNotEmpty() }
@@ -79,8 +81,8 @@ private fun Rule.quietsWholeApp(pkg: String): Boolean {
         RuleAction.PRIORITIZE -> false
         // Its other conditions say what may pass; the rest is blocked.
         RuleAction.ALLOWLIST -> true
-        RuleAction.BLOCK, RuleAction.STACK, RuleAction.THROTTLE ->
-            title == null && text == null && sender == null &&
+        RuleAction.BLOCK, RuleAction.STACK, RuleAction.THROTTLE, RuleAction.DIGEST ->
+            title == null && text == null && anyText == null && exclude == null && sender == null &&
                 !requiresAmount && minAmount == null && !requiresRedacted
     }
 }

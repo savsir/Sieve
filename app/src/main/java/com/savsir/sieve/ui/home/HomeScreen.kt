@@ -99,6 +99,8 @@ fun HomeScreen(
     viewModel: HomeViewModel,
     /** Opens a new rule for the package, with the given rule name filled in. */
     onQuietApp: (packageName: String, ruleName: String) -> Unit,
+    /** Opens history pre-filtered to a specific decision kind. */
+    onOpenHistory: (DecisionKind) -> Unit = {},
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { viewModel.refresh() }
@@ -136,7 +138,7 @@ fun HomeScreen(
             items(s.warnings.filter { it.isSecondary() }, key = { it.name }) { w ->
                 WarningCard(w, context, Modifier.animateItem().padding(bottom = BLOCK_GAP))
             }
-            item(key = "tiles") { StatTiles(s.today) }
+            item(key = "tiles") { StatTiles(s.today, onOpenHistory) }
             s.weekly?.let { weekly ->
                 item(key = "weekly") {
                     Column(Modifier.animateItem()) {
@@ -171,7 +173,9 @@ private fun IgnoredAppSnackbar(viewModel: HomeViewModel, snackbarHost: SnackbarH
 }
 
 private fun HomeWarning.isSecondary(): Boolean =
-    this == HomeWarning.POST_PERMISSION_MISSING || this == HomeWarning.DND_MISSING
+    this == HomeWarning.POST_PERMISSION_MISSING ||
+        this == HomeWarning.PRIORITY_CHANNEL_BLOCKED ||
+        this == HomeWarning.DND_MISSING
 
 @Composable
 private fun StatusCard(s: HomeState, context: Context, modifier: Modifier = Modifier) {
@@ -239,6 +243,8 @@ private fun WarningCard(w: HomeWarning, context: Context, modifier: Modifier = M
     val (textRes, intents) = when (w) {
         HomeWarning.POST_PERMISSION_MISSING -> R.string.home_warning_post to
             arrayOf(appNotificationSettingsIntent(context), appDetailsIntent(context), generalSettingsIntent())
+        HomeWarning.PRIORITY_CHANNEL_BLOCKED -> R.string.home_warning_channel_blocked to
+            arrayOf(appNotificationSettingsIntent(context), appDetailsIntent(context), generalSettingsIntent())
         else -> R.string.home_warning_dnd to
             arrayOf(
                 Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS),
@@ -277,13 +283,14 @@ private fun WarningCard(w: HomeWarning, context: Context, modifier: Modifier = M
 }
 
 @Composable
-private fun StatTiles(today: Map<DecisionKind, Int>) {
+private fun StatTiles(today: Map<DecisionKind, Int>, onOpenHistory: (DecisionKind) -> Unit) {
     val scheme = MaterialTheme.colorScheme
     Row(
         Modifier.fillMaxWidth().height(IntrinsicSize.Min),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Surface(
+            onClick = { onOpenHistory(DecisionKind.PRIORITIZED) },
             modifier = Modifier.weight(1f).fillMaxHeight(),
             shape = MaterialTheme.shapes.extraLargeIncreased,
             color = scheme.tertiaryContainer,
@@ -310,6 +317,7 @@ private fun StatTiles(today: Map<DecisionKind, Int>) {
                 count = today[DecisionKind.BLOCKED] ?: 0,
                 container = scheme.secondaryContainer,
                 content = scheme.onSecondaryContainer,
+                onClick = { onOpenHistory(DecisionKind.BLOCKED) },
             )
             SmallStatTile(
                 icon = Icons.Filled.Layers,
@@ -317,6 +325,7 @@ private fun StatTiles(today: Map<DecisionKind, Int>) {
                 count = today[DecisionKind.STACKED] ?: 0,
                 container = segmentColor,
                 content = scheme.onSurface,
+                onClick = { onOpenHistory(DecisionKind.STACKED) },
             )
         }
     }
@@ -370,6 +379,7 @@ private fun weeklyBreakdown(weekly: WeeklySummary): String {
         weekly.blocked to stringResource(R.string.home_weekly_blocked, weekly.blocked),
         weekly.stacked to stringResource(R.string.home_weekly_stacked, weekly.stacked),
         weekly.throttled to stringResource(R.string.home_weekly_throttled, weekly.throttled),
+        weekly.digested to stringResource(R.string.home_weekly_digested, weekly.digested),
     )
     return parts.filter { (count, _) -> count > 0 }.joinToString(" · ") { (_, text) -> text }
 }
@@ -429,8 +439,16 @@ private fun NoisyAppRow(
 }
 
 @Composable
-private fun SmallStatTile(icon: ImageVector, label: Int, count: Int, container: Color, content: Color) {
+private fun SmallStatTile(
+    icon: ImageVector,
+    label: Int,
+    count: Int,
+    container: Color,
+    content: Color,
+    onClick: () -> Unit,
+) {
     Surface(
+        onClick = onClick,
         modifier = Modifier.fillMaxWidth(),
         shape = MaterialTheme.shapes.extraLarge,
         color = container,

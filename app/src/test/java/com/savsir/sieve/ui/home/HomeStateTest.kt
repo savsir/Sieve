@@ -13,12 +13,14 @@ class HomeStateTest {
         listener: Boolean = true,
         post: Boolean = true,
         dnd: Boolean = true,
+        priorityChannelBlocked: Boolean = false,
     ) = PermissionSnapshot(
         sdk = 34,
         listenerGranted = listener,
         postGranted = post,
         dndGranted = dnd,
         batteryExempt = true,
+        priorityChannelBlocked = priorityChannelBlocked,
     )
 
     private val connected = ListenerStatus(connected = true, lastConnectedAt = 1_000L)
@@ -49,6 +51,19 @@ class HomeStateTest {
     @Test
     fun missingPostShowsWarning() {
         val s = buildHomeState(connected, perms(post = false), today)
+        assertEquals(listOf(HomeWarning.POST_PERMISSION_MISSING), s.warnings)
+    }
+
+    @Test
+    fun blockedPriorityChannelShowsWarning() {
+        val s = buildHomeState(connected, perms(priorityChannelBlocked = true), today)
+        assertTrue(s.listenerOk)
+        assertEquals(listOf(HomeWarning.PRIORITY_CHANNEL_BLOCKED), s.warnings)
+    }
+
+    @Test
+    fun blockedPriorityChannelHiddenWhenPostMissing() {
+        val s = buildHomeState(connected, perms(post = false, priorityChannelBlocked = true), today)
         assertEquals(listOf(HomeWarning.POST_PERMISSION_MISSING), s.warnings)
     }
 

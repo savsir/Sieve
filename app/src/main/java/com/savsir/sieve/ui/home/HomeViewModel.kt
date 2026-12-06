@@ -28,7 +28,13 @@ import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
-enum class HomeWarning { LISTENER_DISCONNECTED, LISTENER_PERMISSION_MISSING, POST_PERMISSION_MISSING, DND_MISSING }
+enum class HomeWarning {
+    LISTENER_DISCONNECTED,
+    LISTENER_PERMISSION_MISSING,
+    POST_PERMISSION_MISSING,
+    PRIORITY_CHANNEL_BLOCKED,
+    DND_MISSING,
+}
 
 data class HomeState(
     val listenerOk: Boolean,
@@ -53,6 +59,7 @@ fun buildHomeState(
             add(HomeWarning.LISTENER_DISCONNECTED)
         }
         if (!p.postGranted) add(HomeWarning.POST_PERMISSION_MISSING)
+        if (p.postGranted && p.priorityChannelBlocked) add(HomeWarning.PRIORITY_CHANNEL_BLOCKED)
         if (!p.dndGranted) add(HomeWarning.DND_MISSING)
     }
     return HomeState(

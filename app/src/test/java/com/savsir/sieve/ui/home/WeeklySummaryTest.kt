@@ -42,10 +42,23 @@ class WeeklySummaryTest {
                 count("b", DecisionKind.BLOCKED, 1),
                 count("b", DecisionKind.STACKED, 2),
                 count("b", DecisionKind.THROTTLED, 4),
+                count("b", DecisionKind.DIGESTED, 6),
                 count("b", DecisionKind.PASSED, 9),
             ),
         )!!
-        assertEquals(listOf(5, 4, 2, 4, 15), listOf(s.prioritized, s.blocked, s.stacked, s.throttled, s.filtered))
+        assertEquals(
+            listOf(5, 4, 2, 4, 6, 21),
+            listOf(s.prioritized, s.blocked, s.stacked, s.throttled, s.digested, s.filtered),
+        )
+    }
+
+    @Test
+    fun digestedCountsAsQuietedInTopApps() {
+        val s = build(listOf(count("a", DecisionKind.DIGESTED, 6)))!!
+        assertEquals(6, s.digested)
+        assertEquals(6, s.filtered)
+        assertEquals(6, s.topApps.single().quieted)
+        assertEquals(6, s.topApps.single().total)
     }
 
     @Test
@@ -97,6 +110,7 @@ class WeeklySummaryTest {
     @Test
     fun noSuggestionOnceAppIsHandled() {
         assertFalse(suggests(stackA))
+        assertFalse(suggests(stackA.copy(action = RuleAction.DIGEST)))
         assertFalse(suggests(stackA.copy(action = RuleAction.ALLOWLIST, title = TextCondition(MatchMode.CONTAINS, "x"))))
         val s = build(listOf(count("a", DecisionKind.PASSED, 20)), unmonitored = setOf("a"))!!
         assertFalse(s.topApps.single().suggestRule)
@@ -107,6 +121,9 @@ class WeeklySummaryTest {
         assertTrue(suggests(stackA.copy(enabled = false)))
         assertTrue(suggests(stackA.copy(packages = setOf("b"))))
         assertTrue(suggests(stackA.copy(title = TextCondition(MatchMode.CONTAINS, "x"))))
+        assertTrue(suggests(stackA.copy(anyText = TextCondition(MatchMode.CONTAINS, "x"))))
+        assertTrue(suggests(stackA.copy(exclude = TextCondition(MatchMode.CONTAINS, "x"))))
+        assertTrue(suggests(stackA.copy(action = RuleAction.DIGEST, exclude = TextCondition(MatchMode.CONTAINS, "x"))))
         assertTrue(suggests(stackA.copy(action = RuleAction.PRIORITIZE)))
     }
 }
