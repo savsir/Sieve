@@ -8,6 +8,8 @@ import android.os.Build
 import android.os.Bundle
 import android.util.Log
 import androidx.core.app.NotificationManagerCompat
+import com.savsir.sieve.SieveApp
+import kotlinx.coroutines.launch
 
 /**
  * Invisible trampoline-free opener: started directly by the notification, it fires the original's
@@ -21,7 +23,13 @@ class OpenOriginalActivity : Activity() {
             val key = intent.getStringExtra(EXTRA_ORIGINAL_KEY)
             val pkg = intent.getStringExtra(EXTRA_PACKAGE)
             // Action buttons do not auto-cancel; dismiss the copy either way.
-            if (key != null) NotificationManagerCompat.from(this).cancel(PriorityNotifier.notificationId(key))
+            if (key != null) {
+                NotificationManagerCompat.from(this).cancel(PriorityNotifier.notificationId(key))
+                val app = application as SieveApp
+                app.container.appScope.launch {
+                    runCatching { NagScheduler(this@OpenOriginalActivity, app.container.nag).cancel(key) }
+                }
+            }
             val pi = key?.let { PendingIntentCache.get(it) }
             if (pi == null || !send(pi)) launchApp(pkg)
         } catch (e: Exception) {

@@ -39,6 +39,7 @@ object ChannelSpecs {
     const val HIGH_ID = "priority_high"
     const val NORMAL_ID = "priority_normal"
     const val STACKED_ID = "stacked"
+    const val DIGEST_ID = "digest"
 
     private val CRITICAL_VIBRATION = longArrayOf(0, 800, 400, 800, 400, 800)
 
@@ -58,6 +59,7 @@ object ChannelSpecs {
     }
 
     val STACKED: ChannelSpec = ChannelSpec(STACKED_ID, NotificationManager.IMPORTANCE_LOW, false, false, null)
+    val DIGEST: ChannelSpec = ChannelSpec(DIGEST_ID, NotificationManager.IMPORTANCE_DEFAULT, false, false, null)
 
     /**
      * R9: recreate the critical channel only when DND access is granted now, the channel exists

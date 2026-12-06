@@ -6,6 +6,7 @@ import android.app.NotificationManager
 import android.content.Context
 import android.media.AudioAttributes
 import android.media.RingtoneManager
+import android.os.Build
 import com.savsir.sieve.R
 import com.savsir.sieve.core.model.Level
 import com.savsir.sieve.data.settings.SettingsRepository
@@ -53,6 +54,7 @@ class ChannelManager(context: Context, private val settings: SettingsRepository)
                     .filter { it != Level.CRITICAL }
                     .forEach { create(nm, ChannelSpecs.forLevel(it, version, dnd)) }
                 create(nm, ChannelSpecs.STACKED)
+                create(nm, ChannelSpecs.DIGEST)
             }
 
             val created = createdWithDnd
@@ -101,17 +103,48 @@ class ChannelManager(context: Context, private val settings: SettingsRepository)
 /** Serializes [ChannelManager.ensureChannels] callers across instances. */
 private val suspendLock = Mutex()
 
-/** Guards channel create/delete in ChannelManager and [ensureStackedChannel]. */
+/** Guards channel create/delete in ChannelManager, [ensureStackedChannel], and [ensureDigestChannel]. */
 private val channelLock = Any()
 
 /** Returns the stacked channel id, creating the channel if it is missing. Needs no settings. */
-fun ensureStackedChannel(context: Context): String {
+fun ensureStackedChannel(context: Context): String = ensureChannel(context, ChannelSpecs.STACKED)
+
+/** Returns the digest channel id, creating the channel if it is missing. Needs no settings. */
+fun ensureDigestChannel(context: Context): String = ensureChannel(context, ChannelSpecs.DIGEST)
+
+private fun ensureChannel(context: Context, spec: ChannelSpec): String {
     val ctx = context.applicationContext
     val nm = ctx.getSystemService(NotificationManager::class.java)
     synchronized(channelLock) {
-        if (nm.getNotificationChannel(ChannelSpecs.STACKED_ID) == null) createChannel(ctx, nm, ChannelSpecs.STACKED)
+        if (nm.getNotificationChannel(spec.id) == null) createChannel(ctx, nm, spec)
     }
-    return ChannelSpecs.STACKED_ID
+    return spec.id
+}
+
+/** Returns true if [channelId] exists and is disabled by the user or its channel group. */
+fun isChannelBlocked(context: Context, channelId: String): Boolean {
+    val nm = context.applicationContext.getSystemService(NotificationManager::class.java) ?: return false
+    val ch = nm.getNotificationChannel(channelId) ?: return false
+    if (ch.importance == NotificationManager.IMPORTANCE_NONE) return true
+    if (Build.VERSION.SDK_INT >= 28 && ch.group != null) {
+        return nm.getNotificationChannelGroup(ch.group)?.isBlocked == true
+    }
+    return false
+}
+
+/** Returns true if any priority notification channel (Critical, High, or Normal) is currently blocked. */
+fun isAnyPriorityChannelBlocked(context: Context, criticalVersion: Int): Boolean {
+    val ctx = context.applicationContext
+    val nm = ctx.getSystemService(NotificationManager::class.java) ?: return false
+    val wantedCritical = ChannelSpecs.criticalId(criticalVersion)
+    val criticalId = nm.notificationChannels
+        .let { list ->
+            list.firstOrNull { it.id == wantedCritical }
+                ?: list.firstOrNull { it.id.startsWith(ChannelSpecs.CRITICAL_PREFIX) }
+        }?.id ?: wantedCritical
+    return isChannelBlocked(ctx, criticalId) ||
+        isChannelBlocked(ctx, ChannelSpecs.HIGH_ID) ||
+        isChannelBlocked(ctx, ChannelSpecs.NORMAL_ID)
 }
 
 private fun createChannel(context: Context, nm: NotificationManager, spec: ChannelSpec) {
@@ -119,6 +152,7 @@ private fun createChannel(context: Context, nm: NotificationManager, spec: Chann
         ChannelSpecs.HIGH_ID -> R.string.channel_high_name to R.string.channel_high_desc
         ChannelSpecs.NORMAL_ID -> R.string.channel_normal_name to R.string.channel_normal_desc
         ChannelSpecs.STACKED_ID -> R.string.channel_stacked_name to R.string.channel_stacked_desc
+        ChannelSpecs.DIGEST_ID -> R.string.channel_digest_name to R.string.channel_digest_desc
         else -> R.string.channel_critical_name to R.string.channel_critical_desc
     }
     val channel = NotificationChannel(spec.id, context.getString(nameRes), spec.importance).apply {

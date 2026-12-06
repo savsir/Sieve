@@ -56,23 +56,47 @@ class PriorityNotifier(context: Context, private val settings: SettingsRepositor
         }
     }
 
-    fun show(n: NotificationSnapshot, d: Decision.Prioritize) {
-        post(n, d, recordHistory = true)
+    fun show(n: NotificationSnapshot, d: Decision.Prioritize, settingsOverride: Settings? = null): Boolean =
+        post(n, d, recordHistory = true, settingsOverride = settingsOverride)
+
+    fun showTest(level: Level, settingsOverride: Settings? = null): Boolean {
+        val n = NotificationSnapshot(
+            key = "sieve:test:${level.name}",
+            packageName = ctx.packageName,
+            appLabel = ctx.getString(R.string.app_name),
+            title = ctx.getString(R.string.test_notif_title, ctx.getString(levelLabelRes(level))),
+            text = ctx.getString(R.string.test_notif_text),
+            sender = null,
+            postedAt = System.currentTimeMillis(),
+            isSms = false,
+            isRedacted = false,
+        )
+        val d = Decision.Prioritize(level, emptyList(), ctx.getString(R.string.test_notif_reason))
+        return post(n, d, recordHistory = false, settingsOverride = settingsOverride)
     }
+
+    fun reAlert(n: NotificationSnapshot, d: Decision.Prioritize, settingsOverride: Settings? = null): Boolean =
+        post(n, d, recordHistory = true, settingsOverride = settingsOverride)
 
     fun cancel(originalKey: String) {
         NotificationManagerCompat.from(ctx).cancel(notificationId(originalKey))
     }
 
-    private fun post(n: NotificationSnapshot, d: Decision.Prioritize, recordHistory: Boolean) {
-        try {
-            if (!canPost()) return
-            val s = current
+    private fun post(
+        n: NotificationSnapshot,
+        d: Decision.Prioritize,
+        recordHistory: Boolean,
+        settingsOverride: Settings? = null,
+    ): Boolean {
+        return try {
+            if (!canPost()) return false
+            val s = settingsOverride ?: current
             val id = notificationId(n.key)
             val color = s.levelColors[d.level] ?: LevelColors.DEFAULT.getValue(d.level)
             val channelId = channels.channelIdFor(d.level, s.criticalChannelVersion) { dnd ->
                 persistCriticalCreated(s.criticalChannelVersion, dnd)
             }
+            if (isChannelBlocked(ctx, channelId)) return false
             val levelLabel = ctx.getString(levelLabelRes(d.level))
             val openPi = openIntent(id, n)
 
@@ -99,6 +123,10 @@ class PriorityNotifier(context: Context, private val settings: SettingsRepositor
                     ).build()
                 )
 
+            if (recordHistory) {
+                builder.setDeleteIntent(dismissIntent(id, n.key))
+            }
+
             if (d.level == Level.CRITICAL) {
                 builder.setCategory(NotificationCompat.CATEGORY_MESSAGE)
             }
@@ -106,9 +134,11 @@ class PriorityNotifier(context: Context, private val settings: SettingsRepositor
             applyCustomView(builder, n, d, color, levelLabel)
 
             notify(id, builder.build())
+            true
         } catch (e: Exception) {
             // Content-free log.
             Log.e(TAG, "Posting priority copy for ${n.packageName} failed: ${e.javaClass.simpleName}")
+            false
         }
     }
 
@@ -189,6 +219,12 @@ class PriorityNotifier(context: Context, private val settings: SettingsRepositor
         return PendingIntent.getBroadcast(ctx, requestCode(id, RC_FEEDBACK), intent, PI_FLAGS)
     }
 
+    private fun dismissIntent(id: Int, originalKey: String): PendingIntent {
+        val intent = Intent(ctx, PriorityDismissReceiver::class.java)
+            .putExtra(PriorityDismissReceiver.EXTRA_ORIGINAL_KEY, originalKey)
+        return PendingIntent.getBroadcast(ctx, requestCode(id, RC_DISMISS), intent, PI_FLAGS)
+    }
+
     private fun appIconBitmapOrNull(pkg: String) = try {
         appInfo.icon(pkg)?.toBitmap(ICON_PX, ICON_PX)
     } catch (e: Exception) {
@@ -215,6 +251,7 @@ class PriorityNotifier(context: Context, private val settings: SettingsRepositor
         private const val ICON_PX = 96
         private const val RC_OPEN = 0
         private const val RC_FEEDBACK = 1
+        private const val RC_DISMISS = 2
         private const val PI_FLAGS = PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
 
         /** Re-posting the same original key updates the copy in place. */

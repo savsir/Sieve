@@ -70,4 +70,29 @@ class StackBookTest {
         now += 86_400_000L + 1
         assertEquals(listOf("old"), book.addAndPruned(snap("new")).second)
     }
+
+    @Test fun restoreIfAbsentIsIdempotentWhenKeyExists() {
+        book.add(snap("1").copy(text = "live"))
+        now += 5_000L
+        book.restoreIfAbsent(snap("1").copy(text = "stale"), addedAt = 500L)
+        val items = book.add(snap("2"))
+        assertEquals(listOf("1", "2"), items.map { it.key })
+        assertEquals("live", items.first().text)
+    }
+
+    @Test fun restoreIfAbsentIgnoresExpiredItems() {
+        now = 100_000_000L
+        book.restoreIfAbsent(snap("expired"), addedAt = now - 86_400_000L - 1L)
+        assertEquals(listOf("fresh"), book.add(snap("fresh")).map { it.key })
+    }
+
+    @Test fun restoreIfAbsentPreservesInsertionOrderAndCap() {
+        for (i in 1..22) {
+            book.restoreIfAbsent(snap("k$i"), addedAt = now)
+        }
+        val items = book.add(snap("k23"))
+        assertEquals(20, items.size)
+        assertEquals("k4", items.first().key)
+        assertEquals("k23", items.last().key)
+    }
 }

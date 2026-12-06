@@ -25,6 +25,7 @@ class FeedbackReceiver : BroadcastReceiver() {
         container.appScope.launch {
             try {
                 guarded("history feedback") { container.history.setFeedbackFor(originalKey, postedAt, false) }
+                guarded("nag cancel") { NagScheduler(context, container.nag).cancel(originalKey) }
             } finally {
                 pending.finish()
             }
