@@ -10,6 +10,10 @@
     <string name="action_not_important">Not important</string>
     <string name="priority_reason">Why: %1$s</string>
 
+    <string name="test_notif_title">Test: %1$s</string>
+    <string name="test_notif_text">This is how a prioritized Sieve alert looks and sounds.</string>
+    <string name="test_notif_reason">Level test</string>
+
     <!-- Notification channels -->
     <string name="channel_critical_name">Critical</string>
     <string name="channel_critical_desc">Fraud and security alerts. Plays the alarm sound and can sound through Do Not Disturb.</string>
@@ -19,9 +23,19 @@
     <string name="channel_normal_desc">Highlighted notifications with the default sound.</string>
     <string name="channel_stacked_name">Stacked notifications</string>
     <string name="channel_stacked_desc">Quiet summaries of notifications that were stacked.</string>
+    <string name="channel_digest_name">Digest notifications</string>
+    <string name="channel_digest_desc">Silent summaries of digested notifications delivered at scheduled times.</string>
     <plurals name="stack_summary_count">
         <item quantity="one">%d notification</item>
         <item quantity="other">%d notifications</item>
+    </plurals>
+    <plurals name="digest_notif_title">
+        <item quantity="one">%d notification in digest</item>
+        <item quantity="other">%d notifications in digest</item>
+    </plurals>
+    <plurals name="digest_notif_body">
+        <item quantity="one">%1$d from %2$d app</item>
+        <item quantity="other">%1$d from %2$d apps</item>
     </plurals>
 
     <!-- Navigation -->
@@ -51,7 +65,7 @@
     <string name="onboarding_step_post_title">Show notifications</string>
     <string name="onboarding_step_post_body">Needed to post the prioritized notifications.</string>
     <string name="onboarding_step_dnd_title">Do Not Disturb access</string>
-    <string name="onboarding_step_dnd_body">Lets critical notifications such as one-time codes get through Do Not Disturb. Grant this before anything else is customized so the critical channel is created correctly.</string>
+    <string name="onboarding_step_dnd_body">Lets critical notifications such as card spending alerts get through Do Not Disturb. Grant this before anything else is customized so the critical channel is created correctly.</string>
     <string name="onboarding_step_battery_title">Battery optimization</string>
     <string name="onboarding_step_battery_body">Exempt Sieve from battery optimization so the system does not stop it from receiving notifications.</string>
     <string name="onboarding_step_maker_title">Background limits on this phone</string>
@@ -81,6 +95,7 @@
     <string name="home_fix">Fix</string>
     <string name="home_warning_post">Posting notifications is turned off, so prioritized copies cannot appear.</string>
     <string name="home_warning_dnd">Do Not Disturb access is off, so critical alerts may be silenced.</string>
+    <string name="home_warning_channel_blocked">A priority notification channel is turned off in system settings, so alerts for that level cannot appear.</string>
     <string name="home_tile_prioritized">Prioritized</string>
     <string name="home_tile_blocked">Blocked</string>
     <string name="home_tile_stacked">Stacked</string>
@@ -96,6 +111,7 @@
     <string name="home_weekly_blocked">%1$d blocked</string>
     <string name="home_weekly_stacked">%1$d stacked</string>
     <string name="home_weekly_throttled">%1$d throttled</string>
+    <string name="home_weekly_digested">%1$d digested</string>
     <string name="home_weekly_none">Nothing has been filtered out yet.</string>
     <string name="home_weekly_ignore_desc">Ignore %1$s</string>
     <string name="home_weekly_ignored">This app will no longer be listed here</string>
@@ -112,6 +128,7 @@
     <string name="decision_blocked">Blocked</string>
     <string name="decision_stacked">Stacked</string>
     <string name="decision_throttled">Throttled</string>
+    <string name="decision_digested">Digested</string>
     <string name="decision_passed">Passed</string>
     <string name="history_filter_all">All</string>
     <string name="history_filter_all_apps">All apps</string>
@@ -124,6 +141,16 @@
     <string name="history_create_rule">Create rule</string>
     <string name="history_open">Open</string>
     <string name="history_snackbar_important">Marked important. Make a rule for it?</string>
+    <string name="history_snackbar_not_important">Marked not important.</string>
+    <string name="history_edit_rule">Edit rule</string>
+    <string name="history_detail_title">Notification details</string>
+    <string name="history_detail_package">Package</string>
+    <string name="history_detail_sender">Sender</string>
+    <string name="history_detail_time">Received</string>
+    <string name="history_detail_sms">SMS</string>
+    <string name="history_detail_redacted">Content hidden</string>
+    <string name="history_detail_current_eval">With current rules</string>
+    <string name="history_delete">Delete entry</string>
     <string name="history_reason_rules">Rules: %1$s</string>
     <string name="history_reason_none">No rule matched</string>
 
@@ -157,6 +184,7 @@
         <item quantity="one">%1$d hit</item>
         <item quantity="other">%1$d hits</item>
     </plurals>
+    <string name="rules_false_alarms">%1$d not important</string>
     <string name="rules_invalid_regex">Invalid regex</string>
     <string name="rules_deleted">Rule deleted</string>
     <string name="rules_undo">Undo</string>
@@ -165,6 +193,7 @@
     <string name="rule_action_block">Block</string>
     <string name="rule_action_stack">Stack</string>
     <string name="rule_action_throttle">Throttle</string>
+    <string name="rule_action_digest">Digest</string>
     <string name="rule_action_allowlist">Allowlist</string>
     <string name="rule_new_title">New rule</string>
     <string name="rule_back">Back</string>
@@ -184,7 +213,10 @@
     <string name="rule_conditions">Conditions</string>
     <string name="rule_cond_title">Title</string>
     <string name="rule_cond_text">Text</string>
+    <string name="rule_cond_any_text">Title or text</string>
     <string name="rule_cond_sender">Sender</string>
+    <string name="rule_cond_exclude">Does not contain</string>
+    <string name="rule_cond_exclude_desc">Skipped if matched in title or text.</string>
     <string name="rule_mode_contains">Contains</string>
     <string name="rule_mode_regex">Regex</string>
     <string name="rule_requires_amount">Contains an amount</string>
@@ -202,6 +234,8 @@
     <string name="rule_error_level_required">Choose a level.</string>
     <string name="rule_error_throttle_required">Enter a window of at least 1 minute.</string>
     <string name="rule_error_invalid_regex">Invalid regular expression.</string>
+    <string name="rule_error_invalid_any_text_regex">Invalid regular expression.</string>
+    <string name="rule_error_invalid_exclude_regex">Invalid regular expression.</string>
     <string name="rule_error_no_condition">Choose at least one app or condition, otherwise the rule would match everything.</string>
     <string name="rule_error_allowlist_apps">An allowlist needs at least one app.</string>
     <string name="rule_save_failed">Could not save the rule. Try again.</string>
@@ -223,9 +257,19 @@
     <string name="rule_action_block_desc">Hide it silently.</string>
     <string name="rule_action_stack_desc">Collect into a single summary.</string>
     <string name="rule_action_throttle_desc">Show at most one per time window.</string>
+    <string name="rule_action_digest_desc">Collect and deliver at scheduled times.</string>
     <string name="rule_action_allowlist_desc">Allow only matches from the chosen apps; block the rest.</string>
     <string name="rule_level_desc">Prioritized notifications are shown at this level.</string>
     <string name="rule_throttle_desc">After one is shown, matching notifications are hidden for this long. Updates to one that is still showing are not hidden.</string>
+    <string name="rule_throttle_per_app">Separate window per app</string>
+    <string name="rule_throttle_per_app_desc">Track the cooldown separately for each app.</string>
+    <string name="rule_duplicate">Duplicate</string>
+    <string name="rule_copy_suffix">%1$s (copy)</string>
+    <string name="rule_test_history">Test on history</string>
+    <string name="rule_dry_run_title">Dry-run on history</string>
+    <string name="rule_dry_run_summary">Checked %1$d recent notifications: %2$d matched, %3$d would change decision.</string>
+    <string name="rule_dry_run_empty">No recent notifications matched this rule.</string>
+    <string name="rule_dry_run_changed">%1$s → %2$s</string>
     <string name="rule_minutes_suffix">min</string>
     <string name="rule_help">Help</string>
     <string name="rule_help_title">How conditions work</string>
@@ -239,6 +283,8 @@
     <string name="rule_help_regex_case">Regex ignores case too, and is also tried on the text with Turkish characters simplified, so sifre|parola catches “Şifre”.</string>
     <string name="rule_help_combine_title">Several fields</string>
     <string name="rule_help_combine">If you fill in more than one of Title, Text and Sender, a notification must match all of them.</string>
+    <string name="rule_help_any_exclude_title">Title or text &amp; Exclusions</string>
+    <string name="rule_help_any_exclude">\"Title or text\" matches if the pattern appears in either field. \"Does not contain\" blocks the rule from matching when the pattern appears in either title or text.</string>
     <string name="rules_confirm_delete_title">Delete this rule?</string>
     <string name="rules_confirm_delete_message">This rule helps protect you from missed fraud alerts. Starter rules are not restored automatically.</string>
     <string name="settings_group_notifications">Notifications</string>
@@ -255,14 +301,51 @@
     <string name="settings_channels_title">Sound and vibration</string>
     <string name="settings_channels_body">Sound and vibration are set per level in Android\'s channel settings.</string>
     <string name="settings_channel_open">%1$s level settings</string>
+    <string name="settings_level_test">Test %1$s</string>
+    <string name="settings_test_sent">Test notification sent</string>
+    <string name="settings_test_blocked">Cannot post: check notification permission or channel settings</string>
+    <string name="settings_hide_original_title">Hide original when prioritized</string>
+    <string name="settings_hide_original_desc">Cancels the original notification once Sieve posts its highlighted copy. Some messaging apps may mark the message as read.</string>
+    <string name="settings_repeat_title">Repeat critical alerts</string>
+    <string name="settings_repeat_body">Re-alerts up to 3 times while a critical notification stays un-dismissed.</string>
+    <string name="settings_repeat_off">Off</string>
+    <string name="settings_repeat_minutes">%1$d min</string>
+    <string name="settings_digest_title">Scheduled digest</string>
+    <string name="settings_digest_times_title">Delivery times</string>
+    <string name="settings_digest_times_body">Digested notifications are collected silently and delivered together at these times.</string>
+    <string name="settings_digest_add_time">Add time</string>
+    <string name="settings_digest_pick_time">Digest time</string>
+    <string name="settings_digest_remove_time">Remove time</string>
+    <string name="settings_digest_pending_title">Queue &amp; delivery</string>
+    <plurals name="settings_digest_pending_count">
+        <item quantity="one">%1$d notification waiting</item>
+        <item quantity="other">%1$d notifications waiting</item>
+    </plurals>
+    <string name="settings_digest_deliver_now">Deliver now</string>
+    <string name="settings_digest_channel">Digest channel settings</string>
+    <string name="settings_digest_delivered">Digest delivered</string>
+    <string name="settings_digest_empty">No notifications waiting in digest</string>
+    <string name="settings_digest_blocked">Cannot deliver: check notification permission or digest channel</string>
     <string name="settings_retention_title">Keep history (days)</string>
+    <string name="settings_clear_history">Clear history now</string>
+    <string name="settings_clear_history_desc">Permanently delete all recorded notifications.</string>
+    <string name="settings_clear_history_confirm_title">Clear all history?</string>
+    <string name="settings_clear_history_confirm_body">All recorded notifications and feedback will be permanently deleted. Your rules will not be affected.</string>
+    <string name="settings_clear_history_done">History cleared</string>
     <string name="settings_rules_title">Rules backup</string>
+    <string name="settings_backup_include_settings">Include app settings in backup</string>
+    <string name="settings_backup_include_settings_desc">Also saves level colors, unmonitored apps, digest times and alert preferences.</string>
     <string name="settings_export">Export rules</string>
     <string name="settings_import">Import rules</string>
+    <string name="settings_import_settings_title">Backup includes settings</string>
+    <string name="settings_import_settings_body">This backup file also contains app settings (colors, unmonitored apps, digest times and alert preferences). Restore them along with the rules?</string>
+    <string name="settings_import_rules_only">Rules only</string>
+    <string name="settings_import_rules_and_settings">Rules and settings</string>
     <string name="settings_export_done">Rules exported</string>
     <string name="settings_export_failed">Could not export rules</string>
     <string name="settings_import_failed">Could not read rules from that file</string>
     <string name="settings_import_result">%1$s, %2$s</string>
+    <string name="settings_import_with_settings_result">%1$s, %2$s; settings restored</string>
     <plurals name="settings_imported">
         <item quantity="one">%1$d rule imported</item>
         <item quantity="other">%1$d rules imported</item>

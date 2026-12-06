@@ -10,6 +10,10 @@
     <string name="action_not_important">Önemli değildi</string>
     <string name="priority_reason">Neden: %1$s</string>
 
+    <string name="test_notif_title">Test: %1$s</string>
+    <string name="test_notif_text">Öne çıkarılan bir Sieve bildirimi böyle görünür ve çalar.</string>
+    <string name="test_notif_reason">Seviye testi</string>
+
     <!-- Bildirim kanalları -->
     <string name="channel_critical_name">Kritik</string>
     <string name="channel_critical_desc">Dolandırıcılık ve güvenlik uyarıları. Alarm sesiyle çalar ve Rahatsız Etmeyin modunu delebilir.</string>
@@ -17,11 +21,21 @@
     <string name="channel_high_desc">Ekranın üstünde gösterilen önemli bildirimler. Rahatsız Etmeyin modunu delmez.</string>
     <string name="channel_normal_name">Normal öncelik</string>
     <string name="channel_normal_desc">Varsayılan sesle öne çıkarılan bildirimler.</string>
-    <string name="channel_stacked_name">Yığılan bildirimler</string>
-    <string name="channel_stacked_desc">Yığılan bildirimlerin sessiz özetleri.</string>
+    <string name="channel_stacked_name">Gruplanan bildirimler</string>
+    <string name="channel_stacked_desc">Gruplanan bildirimlerin sessiz özetleri.</string>
+    <string name="channel_digest_name">Özet bildirimleri</string>
+    <string name="channel_digest_desc">Belirlenen saatlerde toplu olarak gönderilen sessiz bildirim özetleri.</string>
     <plurals name="stack_summary_count">
         <item quantity="one">%d bildirim</item>
         <item quantity="other">%d bildirim</item>
+    </plurals>
+    <plurals name="digest_notif_title">
+        <item quantity="one">Özette %d bildirim</item>
+        <item quantity="other">Özette %d bildirim</item>
+    </plurals>
+    <plurals name="digest_notif_body">
+        <item quantity="one">%2$d uygulamadan %1$d bildirim</item>
+        <item quantity="other">%2$d uygulamadan %1$d bildirim</item>
     </plurals>
 
     <!-- Gezinme -->
@@ -51,7 +65,7 @@
     <string name="onboarding_step_post_title">Bildirim gösterme</string>
     <string name="onboarding_step_post_body">Öne çıkarılan bildirimleri göndermek için gerekir.</string>
     <string name="onboarding_step_dnd_title">Rahatsız Etmeyin erişimi</string>
-    <string name="onboarding_step_dnd_body">Tek kullanımlık kodlar gibi kritik bildirimlerin Rahatsız Etmeyin modunu aşmasını sağlar. Kritik kanalın doğru oluşması için bunu diğer ayarlardan önce verin.</string>
+    <string name="onboarding_step_dnd_body">Kart harcaması uyarıları gibi kritik bildirimlerin Rahatsız Etmeyin modunu aşmasını sağlar. Kritik kanalın doğru oluşması için bunu diğer ayarlardan önce verin.</string>
     <string name="onboarding_step_battery_title">Pil optimizasyonu</string>
     <string name="onboarding_step_battery_body">Sistemin bildirim almasını durdurmaması için Sieve\'i pil optimizasyonundan hariç tutun.</string>
     <string name="onboarding_step_maker_title">Bu telefonun arka plan sınırları</string>
@@ -81,6 +95,7 @@
     <string name="home_fix">Düzelt</string>
     <string name="home_warning_post">Bildirim gönderme kapalı, bu yüzden öne çıkarılan kopyalar görünemez.</string>
     <string name="home_warning_dnd">Rahatsız Etme erişimi kapalı, kritik uyarılar sessize alınabilir.</string>
+    <string name="home_warning_channel_blocked">Bir öncelik bildirim kanalı sistem ayarlarından kapatılmış, bu seviyedeki uyarılar görünemez.</string>
     <string name="home_tile_prioritized">Öne çıkan</string>
     <string name="home_tile_blocked">Engellenen</string>
     <string name="home_tile_stacked">Gruplanan</string>
@@ -96,6 +111,7 @@
     <string name="home_weekly_blocked">%1$d engellendi</string>
     <string name="home_weekly_stacked">%1$d gruplandı</string>
     <string name="home_weekly_throttled">%1$d sınırlandı</string>
+    <string name="home_weekly_digested">%1$d özetlendi</string>
     <string name="home_weekly_none">Henüz süzülen bildirim yok.</string>
     <string name="home_weekly_ignore_desc">%1$s uygulamasını yoksay</string>
     <string name="home_weekly_ignored">Bu uygulama artık burada listelenmeyecek</string>
@@ -112,6 +128,7 @@
     <string name="decision_blocked">Engellendi</string>
     <string name="decision_stacked">Gruplandı</string>
     <string name="decision_throttled">Sınırlandı</string>
+    <string name="decision_digested">Özetlendi</string>
     <string name="decision_passed">Geçirildi</string>
     <string name="history_filter_all">Tümü</string>
     <string name="history_filter_all_apps">Tüm uygulamalar</string>
@@ -124,6 +141,16 @@
     <string name="history_create_rule">Kural oluştur</string>
     <string name="history_open">Aç</string>
     <string name="history_snackbar_important">Önemli olarak işaretlendi. Bunun için kural oluşturulsun mu?</string>
+    <string name="history_snackbar_not_important">Önemli değil olarak işaretlendi.</string>
+    <string name="history_edit_rule">Kuralı düzenle</string>
+    <string name="history_detail_title">Bildirim ayrıntıları</string>
+    <string name="history_detail_package">Paket</string>
+    <string name="history_detail_sender">Gönderen</string>
+    <string name="history_detail_time">Alınma zamanı</string>
+    <string name="history_detail_sms">SMS</string>
+    <string name="history_detail_redacted">İçerik gizli</string>
+    <string name="history_detail_current_eval">Mevcut kurallarla</string>
+    <string name="history_delete">Kaydı sil</string>
     <string name="history_reason_rules">Kurallar: %1$s</string>
     <string name="history_reason_none">Eşleşen kural yok</string>
 
@@ -157,6 +184,7 @@
         <item quantity="one">%1$d eşleşme</item>
         <item quantity="other">%1$d eşleşme</item>
     </plurals>
+    <string name="rules_false_alarms">%1$d önemli değil</string>
     <string name="rules_invalid_regex">Geçersiz regex</string>
     <string name="rules_deleted">Kural silindi</string>
     <string name="rules_undo">Geri al</string>
@@ -165,6 +193,7 @@
     <string name="rule_action_block">Engelle</string>
     <string name="rule_action_stack">Grupla</string>
     <string name="rule_action_throttle">Sınırla</string>
+    <string name="rule_action_digest">Özetle</string>
     <string name="rule_action_allowlist">İzin listesi</string>
     <string name="rule_new_title">Yeni kural</string>
     <string name="rule_back">Geri</string>
@@ -184,7 +213,10 @@
     <string name="rule_conditions">Koşullar</string>
     <string name="rule_cond_title">Başlık</string>
     <string name="rule_cond_text">Metin</string>
+    <string name="rule_cond_any_text">Başlık veya metin</string>
     <string name="rule_cond_sender">Gönderen</string>
+    <string name="rule_cond_exclude">İçermiyorsa</string>
+    <string name="rule_cond_exclude_desc">Başlıkta veya metinde geçerse kural eşleşmez.</string>
     <string name="rule_mode_contains">İçerir</string>
     <string name="rule_mode_regex">Regex</string>
     <string name="rule_requires_amount">Tutar içerir</string>
@@ -202,6 +234,8 @@
     <string name="rule_error_level_required">Bir seviye seçin.</string>
     <string name="rule_error_throttle_required">En az 1 dakikalık bir süre girin.</string>
     <string name="rule_error_invalid_regex">Geçersiz düzenli ifade.</string>
+    <string name="rule_error_invalid_any_text_regex">Geçersiz düzenli ifade.</string>
+    <string name="rule_error_invalid_exclude_regex">Geçersiz düzenli ifade.</string>
     <string name="rule_error_no_condition">En az bir uygulama veya koşul seçin, aksi halde kural her şeyle eşleşir.</string>
     <string name="rule_error_allowlist_apps">İzin listesi için en az bir uygulama seçin.</string>
     <string name="rule_save_failed">Kural kaydedilemedi. Tekrar deneyin.</string>
@@ -223,9 +257,19 @@
     <string name="rule_action_block_desc">Sessizce gizle.</string>
     <string name="rule_action_stack_desc">Tek bir özette topla.</string>
     <string name="rule_action_throttle_desc">Belirli sürede en fazla birini göster.</string>
+    <string name="rule_action_digest_desc">Toplayıp belirlenen saatlerde toplu göster.</string>
     <string name="rule_action_allowlist_desc">Seçili uygulamalardan yalnızca eşleşenlere izin ver, gerisini engelle.</string>
     <string name="rule_level_desc">Öne çıkarılan bildirimler bu seviyede gösterilir.</string>
     <string name="rule_throttle_desc">Biri gösterildikten sonra eşleşen bildirimler bu süre boyunca gizlenir. Hâlâ ekranda duran bir bildirimin güncellemeleri gizlenmez.</string>
+    <string name="rule_throttle_per_app">Uygulama başına ayrı süre</string>
+    <string name="rule_throttle_per_app_desc">Bekleme süresini her uygulama için ayrı say.</string>
+    <string name="rule_duplicate">Kopyala</string>
+    <string name="rule_copy_suffix">%1$s (kopya)</string>
+    <string name="rule_test_history">Geçmişte test et</string>
+    <string name="rule_dry_run_title">Geçmiş üzerinde test</string>
+    <string name="rule_dry_run_summary">Son %1$d bildirim incelendi: %2$d eşleşti, %3$d karar değişecek.</string>
+    <string name="rule_dry_run_empty">Son bildirimler arasında bu kuralla eşleşen yok.</string>
+    <string name="rule_dry_run_changed">%1$s → %2$s</string>
     <string name="rule_minutes_suffix">dk</string>
     <string name="rule_help">Yardım</string>
     <string name="rule_help_title">Koşullar nasıl çalışır?</string>
@@ -239,6 +283,8 @@
     <string name="rule_help_regex_case">Regex de büyük/küçük harfe bakmaz ve Türkçe karakterleri sadeleştirilmiş metinde de denenir; bu yüzden sifre|parola “Şifre”yi de yakalar.</string>
     <string name="rule_help_combine_title">Birden fazla alan</string>
     <string name="rule_help_combine">Başlık, Metin ve Gönderen alanlarından birden fazlasını doldurursanız bildirim hepsine uymalıdır.</string>
+    <string name="rule_help_any_exclude_title">Başlık veya metin ve Hariç tutma</string>
+    <string name="rule_help_any_exclude">\"Başlık veya metin\" iki alandan birinde geçerse eşleşir. \"İçermiyorsa\" başlıkta veya metinde geçerse kuralın eşleşmesini engeller.</string>
     <string name="rules_confirm_delete_title">Bu kural silinsin mi?</string>
     <string name="rules_confirm_delete_message">Bu kural, kaçırılan dolandırıcılık uyarılarına karşı sizi korumaya yardımcı olur. Hazır kurallar otomatik olarak geri yüklenmez.</string>
     <string name="settings_group_notifications">Bildirimler</string>
@@ -255,14 +301,51 @@
     <string name="settings_channels_title">Ses ve titreşim</string>
     <string name="settings_channels_body">Ses ve titreşim, Android\'in kanal ayarlarında seviye başına belirlenir.</string>
     <string name="settings_channel_open">%1$s seviyesi ayarları</string>
+    <string name="settings_level_test">%1$s test et</string>
+    <string name="settings_test_sent">Test bildirimi gönderildi</string>
+    <string name="settings_test_blocked">Gönderilemedi: bildirim iznini veya kanal ayarlarını kontrol edin</string>
+    <string name="settings_hide_original_title">Öne çıkarınca orijinali gizle</string>
+    <string name="settings_hide_original_desc">Sieve renkli kopyayı gösterdikten sonra orijinal bildirimi kaldırır. Bazı mesajlaşma uygulamaları bunu okundu sayabilir.</string>
+    <string name="settings_repeat_title">Kritik bildirimleri tekrarla</string>
+    <string name="settings_repeat_body">Kapatılmayan kritik bildirimler için en fazla 3 kez tekrar uyarır.</string>
+    <string name="settings_repeat_off">Kapalı</string>
+    <string name="settings_repeat_minutes">%1$d dk</string>
+    <string name="settings_digest_title">Zamanlanmış özet</string>
+    <string name="settings_digest_times_title">Teslimat saatleri</string>
+    <string name="settings_digest_times_body">Özetlenen bildirimler sessizce biriktirilir ve bu saatlerde toplu olarak gösterilir.</string>
+    <string name="settings_digest_add_time">Saat ekle</string>
+    <string name="settings_digest_pick_time">Özet saati</string>
+    <string name="settings_digest_remove_time">Saati kaldır</string>
+    <string name="settings_digest_pending_title">Kuyruk ve teslimat</string>
+    <plurals name="settings_digest_pending_count">
+        <item quantity="one">%1$d bildirim bekliyor</item>
+        <item quantity="other">%1$d bildirim bekliyor</item>
+    </plurals>
+    <string name="settings_digest_deliver_now">Şimdi gönder</string>
+    <string name="settings_digest_channel">Özet kanalı ayarları</string>
+    <string name="settings_digest_delivered">Özet gönderildi</string>
+    <string name="settings_digest_empty">Özette bekleyen bildirim yok</string>
+    <string name="settings_digest_blocked">Gönderilemedi: bildirim iznini veya özet kanalını kontrol edin</string>
     <string name="settings_retention_title">Geçmişi sakla (gün)</string>
+    <string name="settings_clear_history">Geçmişi şimdi temizle</string>
+    <string name="settings_clear_history_desc">Kaydedilmiş tüm bildirim geçmişini kalıcı olarak sil.</string>
+    <string name="settings_clear_history_confirm_title">Tüm geçmiş silinsin mi?</string>
+    <string name="settings_clear_history_confirm_body">Kaydedilmiş tüm bildirimler ve geri bildirimler kalıcı olarak silinecek. Kurallarınız etkilenmez.</string>
+    <string name="settings_clear_history_done">Geçmiş temizlendi</string>
     <string name="settings_rules_title">Kural yedeği</string>
+    <string name="settings_backup_include_settings">Yedeğe uygulama ayarlarını dahil et</string>
+    <string name="settings_backup_include_settings_desc">Seviye renklerini, izlenmeyen uygulamaları, özet saatlerini ve uyarı tercihlerini de kaydeder.</string>
     <string name="settings_export">Kuralları dışa aktar</string>
     <string name="settings_import">Kuralları içe aktar</string>
+    <string name="settings_import_settings_title">Yedek ayarları da içeriyor</string>
+    <string name="settings_import_settings_body">Bu yedek dosyası uygulama ayarlarını da (renkler, izlenmeyen uygulamalar, özet saatleri ve uyarı tercihleri) içeriyor. Kurallarla birlikte ayarlar da geri yüklensin mi?</string>
+    <string name="settings_import_rules_only">Yalnızca kurallar</string>
+    <string name="settings_import_rules_and_settings">Kurallar ve ayarlar</string>
     <string name="settings_export_done">Kurallar dışa aktarıldı</string>
     <string name="settings_export_failed">Kurallar dışa aktarılamadı</string>
     <string name="settings_import_failed">Bu dosyadan kurallar okunamadı</string>
     <string name="settings_import_result">%1$s, %2$s</string>
+    <string name="settings_import_with_settings_result">%1$s, %2$s; ayarlar geri yüklendi</string>
     <plurals name="settings_imported">
         <item quantity="one">%1$d kural içe aktarıldı</item>
         <item quantity="other">%1$d kural içe aktarıldı</item>

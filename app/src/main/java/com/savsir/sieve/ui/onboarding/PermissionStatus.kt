@@ -5,6 +5,7 @@ import android.content.Context
 import android.os.Build
 import android.os.PowerManager
 import androidx.core.app.NotificationManagerCompat
+import com.savsir.sieve.notify.isAnyPriorityChannelBlocked
 
 enum class OnboardingStep {
     RESTRICTED_SETTINGS,
@@ -24,6 +25,7 @@ data class PermissionSnapshot(
     val batteryExempt: Boolean,
     /** Set when the phone's maker has background limits of its own. */
     val maker: PhoneMaker? = null,
+    val priorityChannelBlocked: Boolean = false,
 )
 
 /** Steps to show for [p], in enum (spec) order. Pure, so it is JVM-testable. */
@@ -64,5 +66,6 @@ fun readPermissions(context: Context): PermissionSnapshot {
         dndGranted = nm.isNotificationPolicyAccessGranted,
         batteryExempt = pm.isIgnoringBatteryOptimizations(ctx.packageName),
         maker = currentPhoneMaker,
+        priorityChannelBlocked = isAnyPriorityChannelBlocked(ctx, 1),
     )
 }
