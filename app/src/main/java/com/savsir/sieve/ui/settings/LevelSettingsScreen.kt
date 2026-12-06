@@ -2,17 +2,17 @@
 
 package com.savsir.sieve.ui.settings
 
-import android.content.Context
-import android.content.Intent
-import android.provider.Settings as AndroidSettings
 import androidx.annotation.StringRes
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.selection.selectable
@@ -23,6 +23,7 @@ import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
@@ -46,7 +47,9 @@ import androidx.compose.ui.unit.dp
 import com.savsir.sieve.R
 import com.savsir.sieve.core.model.Level
 import com.savsir.sieve.core.model.LevelColors
+import com.savsir.sieve.ui.components.ConnectedChoiceRow
 import com.savsir.sieve.ui.components.SectionHeader
+import com.savsir.sieve.ui.components.SegmentCard
 import com.savsir.sieve.ui.components.contentColorOn
 import com.savsir.sieve.ui.components.segmentColor
 import com.savsir.sieve.ui.components.segmentShape
@@ -92,6 +95,41 @@ fun LevelSettingsScreen(viewModel: SettingsViewModel, onBack: () -> Unit) {
                 },
             )
         }
+        FlowRow(
+            modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            levels.forEach { level ->
+                FilledTonalButton(
+                    onClick = { viewModel.sendTestNotification(level) },
+                    shapes = ButtonDefaults.shapes(),
+                ) {
+                    Text(stringResource(R.string.settings_level_test, stringResource(levelLabel(level))))
+                }
+            }
+        }
+
+        Spacer(Modifier.height(12.dp))
+        SegmentCard {
+            SettingsToggleRow(
+                title = R.string.settings_hide_original_title,
+                description = R.string.settings_hide_original_desc,
+                checked = settings.hideOriginalOnPrioritize,
+                onCheckedChange = viewModel::setHideOriginalOnPrioritize,
+            )
+        }
+
+        SectionHeader(stringResource(R.string.settings_repeat_title))
+        SectionBody(R.string.settings_repeat_body)
+        ConnectedChoiceRow(
+            options = REPEAT_OPTIONS,
+            selected = settings.criticalRepeatMinutes,
+            onSelect = viewModel::setCriticalRepeatMinutes,
+        ) { minutes ->
+            if (minutes == 0) stringResource(R.string.settings_repeat_off)
+            else stringResource(R.string.settings_repeat_minutes, minutes)
+        }
     }
 }
 
@@ -106,11 +144,6 @@ private fun colorName(color: Int): Int = when (LEVEL_COLOR_PALETTE.indexOf(color
     6 -> R.string.color_purple
     else -> R.string.color_brown
 }
-
-private fun channelSettingsIntent(context: Context, channelId: String): Intent =
-    Intent(AndroidSettings.ACTION_CHANNEL_NOTIFICATION_SETTINGS)
-        .putExtra(AndroidSettings.EXTRA_APP_PACKAGE, context.packageName)
-        .putExtra(AndroidSettings.EXTRA_CHANNEL_ID, channelId)
 
 @Composable
 private fun LevelColorCard(level: Level, selected: Int, shape: Shape, onSelect: (Int) -> Unit) {
@@ -173,3 +206,4 @@ private fun Swatch(color: Int, name: String, selected: Boolean, onClick: () -> U
 }
 
 private const val SWATCHES_PER_ROW = 4
+private val REPEAT_OPTIONS = listOf(0, 2, 5, 10)

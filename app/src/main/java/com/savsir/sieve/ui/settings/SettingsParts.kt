@@ -2,14 +2,20 @@
 
 package com.savsir.sieve.ui.settings
 
+import android.content.Context
+import android.content.Intent
+import android.provider.Settings as AndroidSettings
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
@@ -32,6 +38,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.savsir.sieve.R
@@ -39,6 +46,7 @@ import com.savsir.sieve.data.settings.Settings
 import com.savsir.sieve.service.GrantResult
 import com.savsir.sieve.ui.components.ShapedIcon
 import com.savsir.sieve.ui.components.SieveDetailBar
+import com.savsir.sieve.ui.components.SieveSwitch
 import com.savsir.sieve.ui.components.pageColor
 import com.savsir.sieve.ui.components.segmentColors
 import kotlinx.coroutines.flow.Flow
@@ -95,6 +103,17 @@ internal fun SettingsEvents(events: Flow<SettingsEvent>, snackbarHost: SnackbarH
                     resources.getQuantityString(R.plurals.settings_imported, event.inserted, event.inserted),
                     resources.getQuantityString(R.plurals.settings_skipped, event.skipped, event.skipped),
                 )
+                is SettingsEvent.ImportedWithSettings -> resources.getString(
+                    R.string.settings_import_with_settings_result,
+                    resources.getQuantityString(R.plurals.settings_imported, event.inserted, event.inserted),
+                    resources.getQuantityString(R.plurals.settings_skipped, event.skipped, event.skipped),
+                )
+                SettingsEvent.HistoryCleared -> resources.getString(R.string.settings_clear_history_done)
+                SettingsEvent.TestSent -> resources.getString(R.string.settings_test_sent)
+                SettingsEvent.TestBlocked -> resources.getString(R.string.settings_test_blocked)
+                SettingsEvent.DigestDelivered -> resources.getString(R.string.settings_digest_delivered)
+                SettingsEvent.DigestEmpty -> resources.getString(R.string.settings_digest_empty)
+                SettingsEvent.DigestBlocked -> resources.getString(R.string.settings_digest_blocked)
                 is SettingsEvent.SensitiveGrant -> resources.getString(grantMessage(event.result))
             }
             snackbarHost.currentSnackbarData?.dismiss()
@@ -142,3 +161,39 @@ internal fun LinkItem(
         supportingContent = if (body != null) ({ Text(body) }) else null,
     ) { Text(title) }
 }
+
+/** Switch row placed inside a [com.savsir.sieve.ui.components.SegmentCard]. */
+@Composable
+internal fun SettingsToggleRow(
+    @StringRes title: Int,
+    @StringRes description: Int,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .toggleable(
+                value = checked,
+                role = Role.Switch,
+                onValueChange = onCheckedChange,
+            ),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(stringResource(title), style = MaterialTheme.typography.bodyLarge)
+            Text(
+                stringResource(description),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        SieveSwitch(checked = checked, onCheckedChange = null)
+    }
+}
+
+internal fun channelSettingsIntent(context: Context, channelId: String): Intent =
+    Intent(AndroidSettings.ACTION_CHANNEL_NOTIFICATION_SETTINGS)
+        .putExtra(AndroidSettings.EXTRA_APP_PACKAGE, context.packageName)
+        .putExtra(AndroidSettings.EXTRA_CHANNEL_ID, channelId)

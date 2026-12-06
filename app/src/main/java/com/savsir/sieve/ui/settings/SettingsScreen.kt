@@ -15,6 +15,7 @@ import androidx.compose.material.icons.filled.NotificationsOff
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.PlaylistRemove
 import androidx.compose.material.icons.filled.RestartAlt
+import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Storage
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -34,6 +35,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.savsir.sieve.R
+import com.savsir.sieve.data.settings.Settings
 import com.savsir.sieve.ui.components.SectionHeader
 import com.savsir.sieve.ui.components.SieveTopBar
 import com.savsir.sieve.ui.components.pageColor
@@ -49,7 +51,9 @@ fun SettingsScreen(
     onOpenData: () -> Unit,
     onRerunOnboarding: () -> Unit,
     onOpenAbout: () -> Unit,
+    onOpenDigest: () -> Unit = {},
 ) {
+    val settings by viewModel.settings.collectAsStateWithLifecycle()
     val sensitiveAccess by viewModel.sensitiveAccess.collectAsStateWithLifecycle()
     val batteryExempt by viewModel.batteryExempt.collectAsStateWithLifecycle()
     val snackbarHost = remember { SnackbarHostState() }
@@ -79,7 +83,9 @@ fun SettingsScreen(
                 .padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap),
         ) {
-            val notificationItems = if (sensitiveAccess.needed) 4 else 3
+            val notificationItems = if (sensitiveAccess.needed) 5 else 4
+            val digestTimesBody = (settings ?: Settings()).digestTimesMinutes
+                .joinToString(", ") { "%02d:%02d".format(it / 60, it % 60) }
             SectionHeader(stringResource(R.string.settings_group_notifications))
             LinkItem(
                 icon = Icons.Filled.Palette,
@@ -90,10 +96,18 @@ fun SettingsScreen(
                 onClick = onOpenLevels,
             )
             LinkItem(
+                icon = Icons.Filled.Schedule,
+                title = stringResource(R.string.settings_digest_title),
+                body = digestTimesBody,
+                index = 1,
+                count = notificationItems,
+                onClick = onOpenDigest,
+            )
+            LinkItem(
                 icon = Icons.Filled.NotificationsOff,
                 title = stringResource(R.string.settings_unmonitored_title),
                 body = stringResource(R.string.settings_unmonitored_body),
-                index = 1,
+                index = 2,
                 count = notificationItems,
                 onClick = onOpenUnmonitored,
             )
@@ -101,7 +115,7 @@ fun SettingsScreen(
                 icon = Icons.Filled.PlaylistRemove,
                 title = stringResource(R.string.settings_ignored_title),
                 body = stringResource(R.string.settings_ignored_body),
-                index = 2,
+                index = 3,
                 count = notificationItems,
                 onClick = onOpenIgnored,
             )
@@ -113,7 +127,7 @@ fun SettingsScreen(
                         if (sensitiveAccess.granted) R.string.settings_sensitive_status_granted
                         else R.string.settings_sensitive_status_hidden,
                     ),
-                    index = 3,
+                    index = 4,
                     count = notificationItems,
                     onClick = onOpenSensitiveAccess,
                 )
