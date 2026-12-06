@@ -3,6 +3,7 @@
 package com.savsir.sieve.ui.history
 
 import android.content.ActivityNotFoundException
+import android.content.Context
 import android.text.format.DateUtils
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -11,39 +12,51 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.automirrored.filled.PlaylistAdd
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.SearchOff
+import androidx.compose.material3.AssistChip
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ButtonGroupDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
@@ -51,15 +64,18 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.ToggleButton
 import androidx.compose.material3.ToggleButtonShapes
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.VerticalDivider
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -79,12 +95,15 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.savsir.sieve.R
+import com.savsir.sieve.core.model.Decision
 import com.savsir.sieve.core.model.DecisionKind
+import com.savsir.sieve.core.model.Rule
 import com.savsir.sieve.core.presets.displayName
 import com.savsir.sieve.data.history.HistoryRecord
 import com.savsir.sieve.notify.OpenIntents
@@ -98,27 +117,58 @@ import com.savsir.sieve.ui.components.decisionLabel
 import com.savsir.sieve.ui.components.pageColor
 import com.savsir.sieve.ui.components.segmentColor
 import com.savsir.sieve.ui.components.segmentShape
+import kotlinx.coroutines.launch
 
 internal fun relativeTime(millis: Long): String =
     DateUtils.getRelativeTimeSpanString(millis, System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS).toString()
 
 @Composable
-fun HistoryScreen(viewModel: HistoryViewModel, onCreateRule: (HistoryRecord) -> Unit) {
+fun HistoryScreen(
+    viewModel: HistoryViewModel,
+    onCreateRule: (HistoryRecord) -> Unit,
+    onEditRule: (Long) -> Unit = {},
+) {
     val ui by viewModel.state.collectAsStateWithLifecycle()
+    val pendingFilter by viewModel.pendingFilter.collectAsStateWithLifecycle()
+    LaunchedEffect(pendingFilter) {
+        val pending = pendingFilter ?: return@LaunchedEffect
+        viewModel.applyPendingFilter(pending)
+        viewModel.clearPendingFilter()
+    }
     val snackbarHost = remember { SnackbarHostState() }
     val message = stringResource(R.string.history_snackbar_important)
     val actionLabel = stringResource(R.string.history_create_rule)
+    val notImportantMessage = stringResource(R.string.history_snackbar_not_important)
+    val editRuleLabel = stringResource(R.string.history_edit_rule)
+    val currentOnCreateRule by rememberUpdatedState(onCreateRule)
+    val currentOnEditRule by rememberUpdatedState(onEditRule)
+    var selectedId by remember { mutableStateOf<Long?>(null) }
+    val selectedRecord = selectedId?.let { id -> ui.items.firstOrNull { it.id == id } }
 
     LaunchedEffect(viewModel) {
-        viewModel.suggestRule.collect { record ->
-            snackbarHost.currentSnackbarData?.dismiss()
-            val result = snackbarHost.showSnackbar(
-                message = message,
-                actionLabel = actionLabel,
-                withDismissAction = true,
-                duration = SnackbarDuration.Long,
-            )
-            if (result == SnackbarResult.ActionPerformed) onCreateRule(record)
+        launch {
+            viewModel.suggestRule.collect { record ->
+                snackbarHost.currentSnackbarData?.dismiss()
+                val result = snackbarHost.showSnackbar(
+                    message = message,
+                    actionLabel = actionLabel,
+                    withDismissAction = true,
+                    duration = SnackbarDuration.Long,
+                )
+                if (result == SnackbarResult.ActionPerformed) currentOnCreateRule(record)
+            }
+        }
+        launch {
+            viewModel.suggestEditRule.collect { ruleId ->
+                snackbarHost.currentSnackbarData?.dismiss()
+                val result = snackbarHost.showSnackbar(
+                    message = notImportantMessage,
+                    actionLabel = editRuleLabel,
+                    withDismissAction = true,
+                    duration = SnackbarDuration.Long,
+                )
+                if (result == SnackbarResult.ActionPerformed) currentOnEditRule(ruleId)
+            }
         }
     }
 
@@ -178,12 +228,37 @@ fun HistoryScreen(viewModel: HistoryViewModel, onCreateRule: (HistoryRecord) -> 
                         appInfo = viewModel.appInfo,
                         shape = segmentShape(i, ui.items.size),
                         modifier = Modifier.animateItem(),
+                        onSelect = { selectedId = record.id },
                         onFeedback = { important -> viewModel.markFeedback(record, important) },
                         onCreateRule = { onCreateRule(record) },
                     )
                 }
             }
         }
+    }
+
+    if (selectedRecord != null) {
+        HistoryDetailSheet(
+            record = selectedRecord,
+            ui = ui,
+            appInfo = viewModel.appInfo,
+            evaluateLive = viewModel::evaluateLive,
+            onFeedback = { important -> viewModel.markFeedback(selectedRecord, important) },
+            onCreateRule = {
+                selectedId = null
+                onCreateRule(selectedRecord)
+            },
+            onEditRule = { ruleId ->
+                selectedId = null
+                onEditRule(ruleId)
+            },
+            onDelete = {
+                val id = selectedRecord.id
+                selectedId = null
+                viewModel.deleteRecord(id)
+            },
+            onDismiss = { selectedId = null },
+        )
     }
 }
 
@@ -308,13 +383,14 @@ private fun HistoryRow(
     ui: HistoryUiState,
     appInfo: AppInfoCache,
     shape: Shape,
+    onSelect: () -> Unit,
     onFeedback: (Boolean) -> Unit,
     onCreateRule: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
     val snap = record.snapshot
-    Surface(modifier = modifier.fillMaxWidth(), shape = shape, color = segmentColor) {
+    Surface(onClick = onSelect, modifier = modifier.fillMaxWidth(), shape = shape, color = segmentColor) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.Top) {
                 AppIcon(snap.packageName, appInfo, Modifier.size(40.dp))
@@ -348,23 +424,7 @@ private fun HistoryRow(
             )
             // Two groups, so the icon buttons wrap as a pair when the labels need the whole width.
             FlowRow(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Row(
-                    modifier = Modifier.selectableGroup(),
-                    horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween),
-                ) {
-                    FeedbackButton(
-                        selected = record.feedback == true,
-                        label = stringResource(R.string.history_important),
-                        shapes = ButtonGroupDefaults.connectedLeadingButtonShapes(),
-                        onClick = { onFeedback(true) },
-                    )
-                    FeedbackButton(
-                        selected = record.feedback == false,
-                        label = stringResource(R.string.history_not_important),
-                        shapes = ButtonGroupDefaults.connectedTrailingButtonShapes(),
-                        onClick = { onFeedback(false) },
-                    )
-                }
+                FeedbackToggleGroup(feedback = record.feedback, onFeedback = onFeedback)
                 Row {
                     FilledTonalIconButton(onClick = onCreateRule, shapes = IconButtonDefaults.shapes()) {
                         Icon(
@@ -373,13 +433,7 @@ private fun HistoryRow(
                         )
                     }
                     FilledTonalIconButton(
-                        onClick = {
-                            try {
-                                context.startActivity(OpenIntents.openOriginalIntent(context, snap.key, snap.packageName))
-                            } catch (e: ActivityNotFoundException) {
-                                // OpenOriginalActivity is our own component; nothing to fall back to.
-                            }
-                        },
+                        onClick = { openOriginal(context, snap.key, snap.packageName) },
                         shapes = IconButtonDefaults.shapes(),
                     ) {
                         Icon(
@@ -390,6 +444,245 @@ private fun HistoryRow(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun HistoryDetailSheet(
+    record: HistoryRecord,
+    ui: HistoryUiState,
+    appInfo: AppInfoCache,
+    evaluateLive: (HistoryRecord, List<Rule>) -> Decision,
+    onFeedback: (Boolean) -> Unit,
+    onCreateRule: () -> Unit,
+    onEditRule: (Long) -> Unit,
+    onDelete: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val context = LocalContext.current
+    val snap = record.snapshot
+    val matchedRules = remember(record.matchedRuleIds, ui.rules) {
+        record.matchedRuleIds.mapNotNull { ui.rules[it] }
+    }
+    val rulesList = remember(ui.rules) { ui.rules.values.toList() }
+    val liveDecision = remember(record, rulesList) { evaluateLive(record, rulesList) }
+    val liveLevelColor = (liveDecision as? Decision.Prioritize)?.level?.let { ui.levelColors[it] }
+    val formattedTime = remember(snap.postedAt) {
+        DateUtils.formatDateTime(
+            context,
+            snap.postedAt,
+            DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_SHOW_TIME or DateUtils.FORMAT_SHOW_YEAR,
+        )
+    }
+
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = stringResource(R.string.history_detail_title),
+                    style = MaterialTheme.typography.titleLarge,
+                    modifier = Modifier.weight(1f).padding(end = 12.dp),
+                )
+                DecisionBadge(record.decision, record.level?.let { ui.levelColors[it] })
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                AppIcon(snap.packageName, appInfo, Modifier.size(40.dp))
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(
+                        text = snap.title.ifBlank { snap.appLabel },
+                        style = MaterialTheme.typography.titleMediumEmphasized,
+                    )
+                    Text(
+                        text = snap.appLabel,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+
+            if (snap.text.isNotBlank()) {
+                SelectionContainer {
+                    Text(
+                        text = snap.text,
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                }
+            }
+
+            if (snap.isSms || snap.isRedacted) {
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    if (snap.isSms) DetailTag(stringResource(R.string.history_detail_sms))
+                    if (snap.isRedacted) DetailTag(stringResource(R.string.history_detail_redacted))
+                }
+            }
+
+            HorizontalDivider()
+
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                DetailMetaRow(stringResource(R.string.history_detail_package), snap.packageName)
+                if (!snap.sender.isNullOrBlank()) {
+                    DetailMetaRow(stringResource(R.string.history_detail_sender), snap.sender)
+                }
+                DetailMetaRow(stringResource(R.string.history_detail_time), formattedTime)
+            }
+
+            if (matchedRules.isNotEmpty()) {
+                val resources = context.resources
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    matchedRules.forEach { rule ->
+                        AssistChip(
+                            onClick = { onEditRule(rule.id) },
+                            label = { Text(rule.displayName(resources), maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                        )
+                    }
+                }
+            } else {
+                Text(
+                    text = stringResource(R.string.history_reason_none),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = MaterialTheme.shapes.medium,
+                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = stringResource(R.string.history_detail_current_eval),
+                        style = MaterialTheme.typography.labelLarge,
+                        modifier = Modifier.weight(1f).padding(end = 12.dp),
+                    )
+                    DecisionBadge(liveDecision.kind, liveLevelColor)
+                }
+            }
+
+            FeedbackToggleGroup(feedback = record.feedback, onFeedback = onFeedback)
+
+            FlowRow(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                FilledTonalButton(onClick = onCreateRule, shapes = ButtonDefaults.shapes()) {
+                    Icon(Icons.AutoMirrored.Filled.PlaylistAdd, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text(stringResource(R.string.history_create_rule))
+                }
+                FilledTonalButton(
+                    onClick = { openOriginal(context, snap.key, snap.packageName) },
+                    shapes = ButtonDefaults.shapes(),
+                ) {
+                    Icon(Icons.AutoMirrored.Filled.OpenInNew, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text(stringResource(R.string.history_open))
+                }
+                TextButton(
+                    onClick = onDelete,
+                    shapes = ButtonDefaults.shapes(),
+                    colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
+                ) {
+                    Icon(Icons.Filled.Delete, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text(stringResource(R.string.history_delete))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun DetailMetaRow(label: String, value: String) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.Top,
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(end = 12.dp),
+        )
+        Text(
+            text = value,
+            style = MaterialTheme.typography.bodySmall,
+            textAlign = TextAlign.End,
+            modifier = Modifier.weight(1f, fill = false),
+        )
+    }
+}
+
+@Composable
+private fun DetailTag(text: String) {
+    Surface(
+        shape = CircleShape,
+        color = MaterialTheme.colorScheme.secondaryContainer,
+        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+    ) {
+        Text(
+            text = text,
+            style = MaterialTheme.typography.labelSmall,
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+        )
+    }
+}
+
+@Composable
+private fun FeedbackToggleGroup(feedback: Boolean?, onFeedback: (Boolean) -> Unit) {
+    Row(
+        modifier = Modifier.selectableGroup(),
+        horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween),
+    ) {
+        FeedbackButton(
+            selected = feedback == true,
+            label = stringResource(R.string.history_important),
+            shapes = ButtonGroupDefaults.connectedLeadingButtonShapes(),
+            onClick = { onFeedback(true) },
+        )
+        FeedbackButton(
+            selected = feedback == false,
+            label = stringResource(R.string.history_not_important),
+            shapes = ButtonGroupDefaults.connectedTrailingButtonShapes(),
+            onClick = { onFeedback(false) },
+        )
+    }
+}
+
+private fun openOriginal(context: Context, key: String, packageName: String) {
+    try {
+        context.startActivity(OpenIntents.openOriginalIntent(context, key, packageName))
+    } catch (_: ActivityNotFoundException) {
+        // OpenOriginalActivity is our own component; nothing to fall back to.
     }
 }
 

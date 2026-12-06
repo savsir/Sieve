@@ -8,10 +8,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.savsir.sieve.core.engine.RuleEngine
+import com.savsir.sieve.core.engine.ThrottleTracker
+import com.savsir.sieve.core.model.Decision
 import com.savsir.sieve.core.model.DecisionKind
 import com.savsir.sieve.core.model.Level
 import com.savsir.sieve.core.model.LevelColors
 import com.savsir.sieve.core.model.Rule
+import com.savsir.sieve.core.model.RuleAction
 import com.savsir.sieve.core.text.matchesSearch
 import com.savsir.sieve.core.text.searchWords
 import com.savsir.sieve.core.text.searchableText
@@ -19,6 +23,10 @@ import com.savsir.sieve.data.AppContainer
 import com.savsir.sieve.data.history.HistoryRecord
 import com.savsir.sieve.data.history.HistoryRepository
 import com.savsir.sieve.service.AppInfoCache
+import java.text.Collator
+import java.time.Instant
+import java.time.ZoneId
+import java.time.ZonedDateTime
 import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -29,6 +37,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
@@ -77,10 +86,11 @@ class HistoryViewModel(
                 container.rules.rules,
                 container.settings.settings,
             ) { items, allPackages, rules, settings ->
+                val collator = Collator.getInstance()
                 val pkgs = (allPackages + listOfNotNull(p))
                     .distinct()
                     .map { it to appInfo.label(it) }
-                    .sortedBy { it.second.lowercase() }
+                    .sortedWith { a, b -> collator.compare(a.second, b.second) }
                 HistoryUiState(
                     loaded = true,
                     items = items,
@@ -100,6 +110,23 @@ class HistoryViewModel(
 
     /** Emits the record when a PASSED item was marked important (spec 5.5 snackbar). */
     val suggestRule: Flow<HistoryRecord> = _suggestRule.receiveAsFlow()
+
+    private val _suggestEditRule = Channel<Long>(Channel.BUFFERED)
+
+    /** Emits the first matched prioritize rule id when a PRIORITIZED item was marked not important. */
+    val suggestEditRule: Flow<Long> = _suggestEditRule.receiveAsFlow()
+
+    val pendingFilter: StateFlow<DecisionKind?> = container.pendingHistoryFilter
+
+    fun applyPendingFilter(kind: DecisionKind) {
+        filter.value = kind
+        pkg.value = null
+        query = ""
+    }
+
+    fun clearPendingFilter() {
+        container.pendingHistoryFilter.value = null
+    }
 
     /**
      * Searches all of history, not just the newest rows the list shows. Done here instead of in SQL because SQLite's
@@ -138,13 +165,43 @@ class HistoryViewModel(
         viewModelScope.launch {
             try {
                 container.history.setFeedback(record.id, important)
-                if (important && record.decision == DecisionKind.PASSED) _suggestRule.send(record)
+                if (important && record.decision == DecisionKind.PASSED) {
+                    _suggestRule.send(record)
+                } else if (!important && record.decision == DecisionKind.PRIORITIZED) {
+                    val rulesById = container.rules.rules.first().associateBy { it.id }
+                    val prioritizeRule = record.matchedRuleIds
+                        .asSequence()
+                        .mapNotNull { rulesById[it] }
+                        .firstOrNull { it.action == RuleAction.PRIORITIZE }
+                    if (prioritizeRule != null) {
+                        _suggestEditRule.send(prioritizeRule.id)
+                    }
+                }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 Log.w(TAG, "Recording feedback failed: ${e.javaClass.simpleName}")
             }
         }
+    }
+
+    fun deleteRecord(id: Long) {
+        viewModelScope.launch {
+            try {
+                container.history.deleteById(id)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w(TAG, "Deleting history record failed: ${e.javaClass.simpleName}")
+            }
+        }
+    }
+
+    /** Re-evaluates [record] in an isolated engine against [rules] at its original timestamp. */
+    fun evaluateLive(record: HistoryRecord, rules: List<Rule>): Decision {
+        val engine = RuleEngine(container.matcher, ThrottleTracker { record.snapshot.postedAt })
+        val postedAt = ZonedDateTime.ofInstant(Instant.ofEpochMilli(record.snapshot.postedAt), ZoneId.systemDefault())
+        return engine.evaluate(record.snapshot, rules, postedAt)
     }
 
     private companion object {
