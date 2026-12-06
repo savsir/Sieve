@@ -51,6 +51,22 @@ class HistoryRepository(private val dao: HistoryDao) {
 
     suspend fun deleteOlderThan(cutoff: Long) = dao.deleteOlderThan(cutoff)
 
+    suspend fun deleteById(id: Long) = dao.deleteById(id)
+
+    suspend fun deleteAll() = dao.deleteAll()
+
+    fun observeNegativeFeedbackCounts(): Flow<Map<Long, Int>> =
+        dao.observeNegativeFeedbackRuleIds().map { rows ->
+            val counts = HashMap<Long, Int>()
+            for (row in rows) {
+                for (part in row.split(',')) {
+                    val ruleId = part.trim().toLongOrNull() ?: continue
+                    counts[ruleId] = (counts[ruleId] ?: 0) + 1
+                }
+            }
+            counts
+        }
+
     companion object {
         const val DEFAULT_LIMIT = 500
         const val NO_LIMIT = -1

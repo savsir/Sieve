@@ -34,6 +34,9 @@ class RuleEntityMapperTest {
             presetId = "preset.bank",
             hitCount = 7,
             lastHitAt = 123456789L,
+            anyText = TextCondition(MatchMode.CONTAINS, "code"),
+            exclude = TextCondition(MatchMode.REGEX, "promo|ads"),
+            throttlePerApp = true,
         )
         assertEquals(rule, rule.toEntity().toModel())
     }
@@ -42,5 +45,24 @@ class RuleEntityMapperTest {
     fun roundTripsNullsAndDefaults() {
         val rule = Rule(name = "Minimal", action = RuleAction.BLOCK)
         assertEquals(rule, rule.toEntity().toModel())
+    }
+
+    @Test
+    fun roundTripsDigestAndThrottlePerApp() {
+        val digest = Rule(
+            name = "News Digest",
+            packages = setOf("com.news.app"),
+            anyText = TextCondition(MatchMode.CONTAINS, "breaking"),
+            exclude = TextCondition(MatchMode.CONTAINS, "sponsored"),
+            action = RuleAction.DIGEST,
+        )
+        val throttle = Rule(
+            name = "Per-app Throttle",
+            action = RuleAction.THROTTLE,
+            throttleWindowMs = 30_000L,
+            throttlePerApp = true,
+        )
+        assertEquals(digest, digest.toEntity().toModel())
+        assertEquals(throttle, throttle.toEntity().toModel())
     }
 }

@@ -31,6 +31,10 @@ data class RuleEntity(
     val sender: String?,
     /** JSON-serialized TimeWindow or null. */
     val timeWindow: String?,
+    /** Added in schema version 4. */
+    val anyText: String? = null,
+    val exclude: String? = null,
+    val throttlePerApp: Boolean = false,
 )
 
 fun RuleEntity.toModel(): Rule = Rule(
@@ -52,6 +56,9 @@ fun RuleEntity.toModel(): Rule = Rule(
     presetId = presetId,
     hitCount = hitCount,
     lastHitAt = lastHitAt,
+    anyText = RuleJson.decodeCondition(anyText),
+    exclude = RuleJson.decodeCondition(exclude),
+    throttlePerApp = throttlePerApp,
 )
 
 fun Rule.toEntity(): RuleEntity = RuleEntity(
@@ -73,4 +80,7 @@ fun Rule.toEntity(): RuleEntity = RuleEntity(
     text = RuleJson.encodeCondition(text),
     sender = RuleJson.encodeCondition(sender),
     timeWindow = RuleJson.encodeTimeWindow(timeWindow),
+    anyText = RuleJson.encodeCondition(anyText),
+    exclude = RuleJson.encodeCondition(exclude),
+    throttlePerApp = throttlePerApp,
 )

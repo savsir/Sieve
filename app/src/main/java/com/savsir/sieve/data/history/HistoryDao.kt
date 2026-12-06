@@ -55,4 +55,13 @@ interface HistoryDao {
 
     @Query("DELETE FROM history WHERE postedAt < :cutoff")
     suspend fun deleteOlderThan(cutoff: Long)
+
+    @Query("DELETE FROM history WHERE id = :id")
+    suspend fun deleteById(id: Long)
+
+    @Query("DELETE FROM history")
+    suspend fun deleteAll()
+
+    @Query("SELECT matchedRuleIds FROM history WHERE feedback = 0 AND matchedRuleIds != ''")
+    fun observeNegativeFeedbackRuleIds(): Flow<List<String>>
 }

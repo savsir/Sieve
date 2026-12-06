@@ -5,7 +5,7 @@ import androidx.room.RoomDatabase
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 
-@Database(entities = [RuleEntity::class], version = 3, exportSchema = false)
+@Database(entities = [RuleEntity::class], version = 4, exportSchema = false)
 abstract class RulesDatabase : RoomDatabase() {
     abstract fun ruleDao(): RuleDao
 
@@ -42,6 +42,15 @@ abstract class RulesDatabase : RoomDatabase() {
                 db.execSQL("INSERT INTO rules_new ($columns) SELECT $columns FROM rules")
                 db.execSQL("DROP TABLE rules")
                 db.execSQL("ALTER TABLE rules_new RENAME TO rules")
+            }
+        }
+
+        /** Adds [RuleEntity.anyText], [RuleEntity.exclude], and [RuleEntity.throttlePerApp]. */
+        val MIGRATION_3_4 = object : Migration(3, 4) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE rules ADD COLUMN anyText TEXT")
+                db.execSQL("ALTER TABLE rules ADD COLUMN exclude TEXT")
+                db.execSQL("ALTER TABLE rules ADD COLUMN throttlePerApp INTEGER NOT NULL DEFAULT 0")
             }
         }
     }

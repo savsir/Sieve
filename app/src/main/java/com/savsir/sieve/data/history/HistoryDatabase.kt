@@ -5,9 +5,15 @@ import androidx.room.RoomDatabase
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 
-@Database(entities = [HistoryEntity::class], version = 2, exportSchema = false)
+@Database(
+    entities = [HistoryEntity::class, DigestEntity::class, PendingNagEntity::class],
+    version = 3,
+    exportSchema = false,
+)
 abstract class HistoryDatabase : RoomDatabase() {
     abstract fun historyDao(): HistoryDao
+    abstract fun digestDao(): DigestDao
+    abstract fun nagDao(): NagDao
 
     companion object {
         const val FILE_NAME = "sieve_history.db"
@@ -35,6 +41,23 @@ abstract class HistoryDatabase : RoomDatabase() {
                 // Dropping the old table dropped its indices too.
                 db.execSQL("CREATE INDEX index_history_postedAt ON history (postedAt)")
                 db.execSQL("CREATE INDEX index_history_packageName ON history (packageName)")
+            }
+        }
+
+        /** Adds the `digest_queue` and `pending_nags` tables. */
+        val MIGRATION_2_3 = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `digest_queue` (`key` TEXT NOT NULL, `packageName` TEXT NOT NULL, " +
+                        "`appLabel` TEXT NOT NULL, `title` TEXT NOT NULL, `text` TEXT NOT NULL, " +
+                        "`postedAt` INTEGER NOT NULL, `queuedAt` INTEGER NOT NULL, PRIMARY KEY(`key`))"
+                )
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `pending_nags` (`originalKey` TEXT NOT NULL, `packageName` TEXT NOT NULL, " +
+                        "`appLabel` TEXT NOT NULL, `title` TEXT NOT NULL, `text` TEXT NOT NULL, " +
+                        "`reasonRuleName` TEXT NOT NULL, `reasonPresetId` TEXT, `postedAt` INTEGER NOT NULL, " +
+                        "`remainingRepeats` INTEGER NOT NULL, `nextFireAt` INTEGER NOT NULL, PRIMARY KEY(`originalKey`))"
+                )
             }
         }
     }
