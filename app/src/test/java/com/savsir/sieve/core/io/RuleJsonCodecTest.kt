@@ -144,4 +144,116 @@ class RuleJsonCodecTest {
         val back = RuleJsonCodec.decode(RuleJsonCodec.encode(many)).getOrThrow()
         assertEquals(500, back.size)
     }
+
+    @Test
+    fun newRuleFieldsRoundTripAndAffectDedupe() {
+        val base = sample().copy(
+            action = RuleAction.THROTTLE,
+            level = null,
+            throttleWindowMs = 60_000L,
+            anyText = TextCondition(MatchMode.CONTAINS, "acil"),
+            exclude = TextCondition(MatchMode.REGEX, "iptal"),
+            throttlePerApp = true,
+        )
+        val back = RuleJsonCodec.decode(RuleJsonCodec.encode(listOf(base))).getOrThrow().single()
+        assertEquals(base.anyText, back.anyText)
+        assertEquals(base.exclude, back.exclude)
+        assertTrue(back.throttlePerApp)
+        assertEquals(base.identityKey(), back.identityKey())
+
+        val diffAnyText = base.copy(anyText = TextCondition(MatchMode.CONTAINS, "diger"))
+        val diffExclude = base.copy(exclude = TextCondition(MatchMode.REGEX, "iade"))
+        val diffPerApp = base.copy(throttlePerApp = false)
+        assertEquals(
+            listOf(diffAnyText, diffExclude, diffPerApp),
+            RuleJsonCodec.dedupe(listOf(base), listOf(diffAnyText, diffExclude, diffPerApp)),
+        )
+    }
+
+    @Test
+    fun throttlePerAppClearedForNonThrottleActionsAndDigestRoundTrips() {
+        val block = sample().copy(action = RuleAction.BLOCK, throttlePerApp = true)
+        val importedBlock = RuleJsonCodec.decode(RuleJsonCodec.encode(listOf(block))).getOrThrow().single()
+        assertFalse(importedBlock.throttlePerApp)
+
+        val digest = sample().copy(action = RuleAction.DIGEST, level = null)
+        val importedDigest = RuleJsonCodec.decode(RuleJsonCodec.encode(listOf(digest))).getOrThrow().single()
+        assertEquals(RuleAction.DIGEST, importedDigest.action)
+    }
+
+    @Test
+    fun backupEncodeAndDecodeWithAndWithoutSettings() {
+        val settings = BackupSettings(
+            historyRetentionDays = 14,
+            levelColors = mapOf(Level.CRITICAL to 0xFF0000),
+            unmonitoredPackages = setOf("com.noise"),
+            ignoredNoisyPackages = setOf("com.spam"),
+            hideOriginalOnPrioritize = true,
+            criticalRepeatMinutes = 5,
+            digestTimesMinutes = listOf(480, 1200),
+        )
+        val v2Json = RuleJsonCodec.encodeBackup(listOf(sample()), settings)
+        val v2Payload = RuleJsonCodec.decodeBackup(v2Json).getOrThrow()
+        assertEquals(2, v2Payload.version)
+        assertEquals(1, v2Payload.rules.size)
+        assertEquals(settings, v2Payload.settings)
+
+        val v1Json = RuleJsonCodec.encodeBackup(listOf(sample()), null)
+        assertFalse(v1Json.contains("\"settings\""))
+        val v1Payload = RuleJsonCodec.decodeBackup(v1Json).getOrThrow()
+        assertEquals(1, v1Payload.version)
+        assertEquals(null, v1Payload.settings)
+    }
+
+    @Test
+    fun decodeBackupSanitizesInvalidSettings() {
+        val raw = """
+            {
+              "version": 2,
+              "rules": [],
+              "settings": {
+                "historyRetentionDays": 10,
+                "unmonitoredPackages": ["com.ok", "  "],
+                "ignoredNoisyPackages": ["", "com.spam"],
+                "criticalRepeatMinutes": 3,
+                "digestTimesMinutes": [-5, 1200, 480, 1200, 1500, 60, 120, 300]
+              }
+            }
+        """.trimIndent()
+        val settings = RuleJsonCodec.decodeBackup(raw).getOrThrow().settings!!
+        assertEquals(null, settings.historyRetentionDays)
+        assertEquals(setOf("com.ok"), settings.unmonitoredPackages)
+        assertEquals(setOf("com.spam"), settings.ignoredNoisyPackages)
+        assertEquals(null, settings.criticalRepeatMinutes)
+        assertEquals(listOf(60, 120, 300, 480), settings.digestTimesMinutes)
+
+        val allBadDigest = """{"version":2,"rules":[],"settings":{"digestTimesMinutes":[-1,1440]}}"""
+        assertEquals(null, RuleJsonCodec.decodeBackup(allBadDigest).getOrThrow().settings!!.digestTimesMinutes)
+    }
+
+    @Test
+    fun v2StampedForNewRuleFeaturesAndUnsupportedVersionRejected() {
+        val digestRule = sample().copy(action = RuleAction.DIGEST, level = null)
+        val encoded = RuleJsonCodec.encodeBackup(listOf(digestRule), null)
+        assertEquals(2, RuleJsonCodec.decodeBackup(encoded).getOrThrow().version)
+
+        val unsupported = """{"version":99,"rules":[]}"""
+        assertTrue(RuleJsonCodec.decodeBackup(unsupported).isFailure)
+    }
+
+    @Test
+    fun brokenThrottleAndPrioritizeSanitizedSafely() {
+        val raw = """
+            {
+              "version": 2,
+              "rules": [
+                {"name": "BadThrottle", "action": "THROTTLE", "enabled": true},
+                {"name": "MissingLevel", "action": "PRIORITIZE", "enabled": true}
+              ]
+            }
+        """.trimIndent()
+        val rules = RuleJsonCodec.decodeBackup(raw).getOrThrow().rules
+        assertFalse(rules[0].enabled)
+        assertEquals(Level.NORMAL, rules[1].level)
+    }
 }
