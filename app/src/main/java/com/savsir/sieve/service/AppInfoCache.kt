@@ -1,13 +1,16 @@
 package com.savsir.sieve.service
 
 import android.content.pm.PackageManager
+import android.graphics.Bitmap
 import android.graphics.drawable.Drawable
 import android.util.LruCache
+import androidx.core.graphics.drawable.toBitmap
 
-/** Thread-safe LRU (128 entries) of app labels and icons. Labels fall back to the package name. */
+/** Thread-safe LRU (128 entries) of app labels, icons, and icon bitmaps. Labels fall back to the package name. */
 class AppInfoCache(private val pm: PackageManager) {
     private val labels = LruCache<String, String>(MAX_ENTRIES)
     private val icons = LruCache<String, Drawable>(MAX_ENTRIES)
+    private val bitmaps = LruCache<String, Bitmap>(MAX_ENTRIES)
 
     fun label(pkg: String): String {
         labels.get(pkg)?.let { return it }
@@ -29,6 +32,19 @@ class AppInfoCache(private val pm: PackageManager) {
         }
         if (icon != null) icons.put(pkg, icon)
         return icon
+    }
+
+    fun cachedBitmap(pkg: String): Bitmap? = bitmaps.get(pkg)
+
+    fun bitmap(pkg: String, sizePx: Int = 96): Bitmap? {
+        bitmaps.get(pkg)?.let { return it }
+        val bmp = try {
+            icon(pkg)?.toBitmap(sizePx, sizePx)
+        } catch (_: Exception) {
+            null
+        }
+        if (bmp != null) bitmaps.put(pkg, bmp)
+        return bmp
     }
 
     private companion object {

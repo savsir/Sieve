@@ -16,12 +16,14 @@ import com.savsir.sieve.core.model.Rule
 import com.savsir.sieve.core.model.RuleAction
 import com.savsir.sieve.core.presets.FinancePresets
 import com.savsir.sieve.data.AppContainer
+import com.savsir.sieve.data.settings.Settings
 import com.savsir.sieve.notify.ChannelManager
 import com.savsir.sieve.notify.PriorityNotifier
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -39,19 +41,31 @@ class PriorityFlowTest {
     private class RecordingActions(private val notifier: PriorityNotifier) : DecisionActions {
         val cancels = mutableListOf<String>()
         val stacks = mutableListOf<NotificationSnapshot>()
+        val digests = mutableListOf<NotificationSnapshot>()
+        val criticalNags = mutableListOf<Pair<String, Int>>()
         var stackPosts = true
+        var prioritizePosts: Boolean? = null
+        var digestSucceeds = true
 
         override fun cancel(key: String) {
             cancels += key
         }
 
-        override fun prioritize(n: NotificationSnapshot, d: Decision.Prioritize) {
-            notifier.show(n, d)
-        }
+        override fun prioritize(n: NotificationSnapshot, d: Decision.Prioritize, settings: Settings): Boolean =
+            prioritizePosts ?: notifier.show(n, d, settingsOverride = settings)
 
         override fun stack(n: NotificationSnapshot): Boolean {
             stacks += n
             return stackPosts
+        }
+
+        override suspend fun digest(n: NotificationSnapshot, digestTimesMinutes: List<Int>): Boolean {
+            digests += n
+            return digestSucceeds
+        }
+
+        override fun scheduleCriticalNag(n: NotificationSnapshot, d: Decision.Prioritize, repeatMinutes: Int) {
+            criticalNags += n.key to repeatMinutes
         }
     }
 
@@ -213,5 +227,58 @@ class PriorityFlowTest {
         val ok = snapshot("s2", "com.example.stack", "two")
         assertTrue(handler.handle(meta(ok), null) { ok } is Decision.Stack)
         assertEquals(listOf("s2"), actions.cancels)
+    }
+
+    @Test
+    fun hideOriginalOnPrioritizeCancelsOnlyWhenCopyPosts() = runBlocking {
+        container.settings.update { it.copy(hideOriginalOnPrioritize = true, criticalRepeatMinutes = 5) }
+        container.rules.upsert(
+            Rule(
+                name = "Critical Alert",
+                packages = setOf("com.example.bank"),
+                action = RuleAction.PRIORITIZE,
+                level = Level.CRITICAL,
+            ),
+        )
+
+        actions.prioritizePosts = false
+        val failed = snapshot("p1", "com.example.bank", "alert 1")
+        val failedDecision = handler.handle(meta(failed), null) { failed }
+        assertTrue(failedDecision is Decision.Prioritize)
+        assertTrue(actions.cancels.isEmpty())
+        assertTrue(actions.criticalNags.isEmpty())
+
+        actions.prioritizePosts = true
+        val posted = snapshot("p2", "com.example.bank", "alert 2")
+        val postedDecision = handler.handle(meta(posted), null) { posted }
+        assertTrue(postedDecision is Decision.Prioritize)
+        assertEquals(listOf("p2"), actions.cancels)
+        assertEquals(listOf("p2" to 5), actions.criticalNags)
+    }
+
+    @Test
+    fun digestCancelsOriginalOnlyWhenEnqueueSucceeds() = runBlocking {
+        container.rules.upsert(
+            Rule(
+                name = "Newsletter",
+                packages = setOf("com.example.news"),
+                action = RuleAction.DIGEST,
+            ),
+        )
+
+        actions.digestSucceeds = false
+        val failed = snapshot("d1", "com.example.news", "morning brief")
+        val failedDecision = handler.handle(meta(failed), null) { failed }
+        assertTrue(failedDecision is Decision.Pass)
+        assertTrue(actions.cancels.isEmpty())
+        assertEquals(1, container.history.observe(DecisionKind.PASSED, null).first().size)
+        assertTrue(container.history.observe(DecisionKind.DIGESTED, null).first().isEmpty())
+
+        actions.digestSucceeds = true
+        val ok = snapshot("d2", "com.example.news", "evening brief")
+        val okDecision = handler.handle(meta(ok), null) { ok }
+        assertTrue(okDecision is Decision.Digest)
+        assertEquals(listOf("d2"), actions.cancels)
+        assertFalse(container.history.observe(DecisionKind.DIGESTED, null).first().isEmpty())
     }
 }

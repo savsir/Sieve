@@ -4,7 +4,9 @@ import android.app.Application
 import android.util.Log
 import com.savsir.sieve.data.AppContainer
 import com.savsir.sieve.notify.ChannelManager
+import com.savsir.sieve.notify.DigestScheduler
 import kotlin.coroutines.cancellation.CancellationException
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.PeriodicWorkRequestBuilder
@@ -28,6 +30,20 @@ class SieveApp : Application() {
         )
         ensureChannels()
         container.appScope.launch { removeLegacyConversationShortcut() }
+        scheduleNextDigest()
+    }
+
+    private fun scheduleNextDigest() {
+        container.appScope.launch {
+            try {
+                val times = container.settings.settings.first().digestTimesMinutes
+                DigestScheduler.scheduleNext(this@SieveApp, times)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w(TAG, "Scheduling digest failed: ${e.javaClass.simpleName}")
+            }
+        }
     }
 
     /** Also called whenever the app is opened: DND access may have been granted since the last time. */

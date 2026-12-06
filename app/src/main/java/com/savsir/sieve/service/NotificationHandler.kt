@@ -4,6 +4,7 @@ import android.app.PendingIntent
 import android.util.Log
 import com.savsir.sieve.core.model.Decision
 import com.savsir.sieve.core.model.DecisionKind
+import com.savsir.sieve.core.model.Level
 import com.savsir.sieve.core.model.NotificationSnapshot
 import com.savsir.sieve.core.model.Rule
 import com.savsir.sieve.data.AppContainer
@@ -18,10 +19,17 @@ import kotlinx.coroutines.launch
 /** Side effects of a decision; implemented by the listener service, faked in tests. */
 interface DecisionActions {
     fun cancel(key: String)
-    fun prioritize(n: NotificationSnapshot, d: Decision.Prioritize)
+
+    /** Returns whether the priority copy was posted. */
+    fun prioritize(n: NotificationSnapshot, d: Decision.Prioritize, settings: Settings): Boolean
 
     /** Returns whether the stacked copy was posted; if not, the original must be left in place. */
     fun stack(n: NotificationSnapshot): Boolean
+
+    /** Returns whether the notification was queued for digest delivery; if not, keep the original. */
+    suspend fun digest(n: NotificationSnapshot, digestTimesMinutes: List<Int>): Boolean
+
+    fun scheduleCriticalNag(n: NotificationSnapshot, d: Decision.Prioritize, repeatMinutes: Int)
 }
 
 /** The decision path for one posted notification, independent of the Android service. */
@@ -50,6 +58,7 @@ class NotificationHandler(
     fun start(scope: CoroutineScope) {
         scope.launch { container.rules.rules.collect { cachedRules = it } }
         scope.launch { container.settings.settings.collect { cachedSettings = it } }
+        scope.launch { container.ensureThrottleLoaded() }
     }
 
     /**
@@ -68,6 +77,7 @@ class NotificationHandler(
             return null
         }
 
+        container.ensureThrottleLoaded()
         val n = snapshot()
         val rules = cachedRules ?: container.rules.rules.first()
         var decision = container.engine.evaluate(n, rules, ZonedDateTime.now())
@@ -79,8 +89,16 @@ class NotificationHandler(
         // the alert back until the app is next opened.
         when (val d = decision) {
             is Decision.Prioritize -> {
-                markShown(n.key)
-                actions.prioritize(n, d)
+                val posted = actions.prioritize(n, d, settings)
+                if (posted && settings.hideOriginalOnPrioritize) {
+                    rememberCancel(n.key, d.kind)
+                    actions.cancel(n.key)
+                } else {
+                    markShown(n.key)
+                }
+                if (posted && d.level == Level.CRITICAL && settings.criticalRepeatMinutes > 0) {
+                    actions.scheduleCriticalNag(n, d, settings.criticalRepeatMinutes)
+                }
             }
             is Decision.Block, is Decision.Throttle -> {
                 rememberCancel(n.key, d.kind)
@@ -89,6 +107,15 @@ class NotificationHandler(
             is Decision.Stack -> {
                 // Cancel only once the copy is up, so a failed post never loses the notification.
                 if (actions.stack(n)) {
+                    rememberCancel(n.key, d.kind)
+                    actions.cancel(n.key)
+                } else {
+                    markShown(n.key)
+                    decision = Decision.Pass(d.matchedRuleIds)
+                }
+            }
+            is Decision.Digest -> {
+                if (actions.digest(n, settings.digestTimesMinutes)) {
                     rememberCancel(n.key, d.kind)
                     actions.cancel(n.key)
                 } else {

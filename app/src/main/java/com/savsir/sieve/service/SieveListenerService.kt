@@ -11,6 +11,9 @@ import com.savsir.sieve.SieveApp
 import com.savsir.sieve.core.model.Decision
 import com.savsir.sieve.core.model.NotificationSnapshot
 import com.savsir.sieve.data.AppContainer
+import com.savsir.sieve.data.settings.Settings
+import com.savsir.sieve.notify.DigestManager
+import com.savsir.sieve.notify.NagScheduler
 import com.savsir.sieve.notify.PriorityNotifier
 import com.savsir.sieve.notify.StackBook
 import com.savsir.sieve.notify.StackManager
@@ -30,6 +33,8 @@ class SieveListenerService : NotificationListenerService(), DecisionActions {
     private lateinit var appInfo: AppInfoCache
     private lateinit var priorityNotifier: PriorityNotifier
     private lateinit var stackManager: StackManager
+    private lateinit var digestManager: DigestManager
+    private lateinit var nagScheduler: NagScheduler
     private lateinit var handler: NotificationHandler
 
     @Volatile private var defaultSmsPackage: String? = null
@@ -44,6 +49,8 @@ class SieveListenerService : NotificationListenerService(), DecisionActions {
         priorityNotifier = PriorityNotifier(this, container.settings, appInfo)
         priorityNotifier.start(scope)
         stackManager = StackManager(this, StackBook({ System.currentTimeMillis() }), appInfo)
+        digestManager = DigestManager(this, container)
+        nagScheduler = NagScheduler(this, container.nag)
         val filter = IncomingFilter(packageName) { System.currentTimeMillis() }
         handler = NotificationHandler(container, this, filter)
         defaultSmsPackage = readDefaultSmsPackage()
@@ -66,6 +73,12 @@ class SieveListenerService : NotificationListenerService(), DecisionActions {
         defaultSmsPackage = readDefaultSmsPackage()
         container.listenerConnection.setConnected(true)
         recordConnectedAt()
+        try {
+            activeNotifications?.let { stackManager.restoreFromActive(it) }
+        } catch (_: SecurityException) {
+        } catch (e: Exception) {
+            Log.w(TAG, "Stack restore failed: ${e.javaClass.simpleName}")
+        }
     }
 
     override fun onListenerDisconnected() {
@@ -122,6 +135,16 @@ class SieveListenerService : NotificationListenerService(), DecisionActions {
         if (sbn == null) return
         if (sbn.packageName != packageName) {
             handler.onRemoved(sbn.key)
+            if (reason != REASON_LISTENER_CANCEL) {
+                container.appScope.launch {
+                    try {
+                        nagScheduler.cancel(sbn.key)
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (_: Exception) {
+                    }
+                }
+            }
         } else if (reason != REASON_APP_CANCEL) {
             // Our own cancels already updated the book.
             stackManager.onRemoved(sbn.tag, sbn.id)
@@ -138,11 +161,24 @@ class SieveListenerService : NotificationListenerService(), DecisionActions {
         }
     }
 
-    override fun prioritize(n: NotificationSnapshot, d: Decision.Prioritize) {
-        priorityNotifier.show(n, d)
-    }
+    override fun prioritize(n: NotificationSnapshot, d: Decision.Prioritize, settings: Settings): Boolean =
+        priorityNotifier.show(n, d, settingsOverride = settings)
 
     override fun stack(n: NotificationSnapshot): Boolean = stackManager.add(n)
+
+    override suspend fun digest(n: NotificationSnapshot, digestTimesMinutes: List<Int>): Boolean =
+        digestManager.enqueue(n, digestTimesMinutes)
+
+    override fun scheduleCriticalNag(n: NotificationSnapshot, d: Decision.Prioritize, repeatMinutes: Int) {
+        container.appScope.launch {
+            try {
+                nagScheduler.scheduleInitial(n, d, repeatMinutes)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+            }
+        }
+    }
 
     private fun readDefaultSmsPackage(): String? = try {
         Telephony.Sms.getDefaultSmsPackage(this)
