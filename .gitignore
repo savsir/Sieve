@@ -38,6 +38,7 @@ captures/
 
 # Tooling
 .superpowers/
+docs/superpowers/
 .claude/settings.local.json
 
 # OS
