@@ -9,7 +9,7 @@ enum class Level { NORMAL, HIGH, CRITICAL }
  * [ALLOWLIST] gates its apps: a notification from one of the rule's [Rule.packages] (during its
  * [Rule.timeWindow], if any) that does not match the rule's other conditions is blocked.
  */
-enum class RuleAction { PRIORITIZE, BLOCK, STACK, THROTTLE, ALLOWLIST }
+enum class RuleAction { PRIORITIZE, BLOCK, STACK, THROTTLE, ALLOWLIST, DIGEST }
 
 enum class MatchMode { CONTAINS, REGEX }
 
@@ -32,6 +32,9 @@ const val SMS_PACKAGE_TOKEN = "@sms"
  * [RuleAction.PRIORITIZE]; [throttleWindowMs] is required iff [action] is [RuleAction.THROTTLE];
  * [packages] must not be empty when [action] is [RuleAction.ALLOWLIST];
  * [minAmount] (whole units, any currency) is only set together with [requiresAmount].
+ * [anyText] must match either [NotificationSnapshot.title] or [NotificationSnapshot.text];
+ * [exclude] suppresses a match when it matches either title or text;
+ * [throttlePerApp] scopes [RuleAction.THROTTLE] windows per package name.
  * A prioritized notification is posted at exactly the highest [level] among its matched rules.
  */
 @Serializable
@@ -54,6 +57,9 @@ data class Rule(
     val presetId: String? = null,
     val hitCount: Long = 0,
     val lastHitAt: Long? = null,
+    val anyText: TextCondition? = null,
+    val exclude: TextCondition? = null,
+    val throttlePerApp: Boolean = false,
 )
 
 data class NotificationSnapshot(

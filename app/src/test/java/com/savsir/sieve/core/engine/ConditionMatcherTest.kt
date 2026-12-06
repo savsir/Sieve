@@ -47,6 +47,8 @@ class ConditionMatcherTest {
         packages: Set<String> = emptySet(),
         title: TextCondition? = null,
         text: TextCondition? = null,
+        anyText: TextCondition? = null,
+        exclude: TextCondition? = null,
         sender: TextCondition? = null,
         requiresAmount: Boolean = false,
         minAmount: Long? = null,
@@ -63,6 +65,8 @@ class ConditionMatcherTest {
         requiresRedacted = requiresRedacted,
         timeWindow = timeWindow,
         action = RuleAction.BLOCK,
+        anyText = anyText,
+        exclude = exclude,
     )
 
     @Test
@@ -191,5 +195,86 @@ class ConditionMatcherTest {
         assertFalse(matcher.matches(r, snap(), ZonedDateTime.of(2026, 11, 30, 3, 0, 0, 0, zone)))
         // Monday 23:00 is in Monday's window.
         assertTrue(matcher.matches(r, snap(), ZonedDateTime.of(2026, 11, 30, 23, 0, 0, 0, zone)))
+    }
+
+    @Test
+    fun anyTextMatchesTitleOrText() {
+        val r = rule(anyText = TextCondition(MatchMode.CONTAINS, "acil"))
+        assertTrue(matcher.matches(r, snap(title = "Acil durum", text = "detay"), now))
+        assertTrue(matcher.matches(r, snap(title = "Bilgi", text = "ACİL işlem"), now))
+        assertFalse(matcher.matches(r, snap(title = "Bilgi", text = "normal"), now))
+        assertTrue(matcher.matches(rule(anyText = TextCondition(MatchMode.CONTAINS, "  ")), snap(), now))
+    }
+
+    @Test
+    fun excludePreventsMatchOnTitleOrText() {
+        val r = rule(
+            anyText = TextCondition(MatchMode.CONTAINS, "harcama"),
+            exclude = TextCondition(MatchMode.REGEX, "iade|iptal"),
+        )
+        assertTrue(matcher.matches(r, snap(title = "Harcama", text = "100 TL"), now))
+        assertFalse(matcher.matches(r, snap(title = "Harcama İptal", text = "100 TL"), now))
+        assertFalse(matcher.matches(r, snap(title = "Harcama", text = "tutar iade edildi"), now))
+        assertTrue(matcher.matches(rule(exclude = TextCondition(MatchMode.CONTAINS, "  ")), snap(text = "anything"), now))
+    }
+
+    @Test
+    fun catastrophicRegexIsStoppedByStepBudget() {
+        val r = rule(text = TextCondition(MatchMode.REGEX, "(a+)+$"))
+        val evil = "a".repeat(30) + "!"
+        assertFalse(matcher.matches(r, snap(text = evil), now))
+        assertNotNull(matcher.regexError("(a+)+$"))
+        assertNotNull(matcher.regexError("([a-z]+)+"))
+        assertNotNull(matcher.regexError("(a*)*"))
+        assertNull(matcher.regexError("(foo|bar)+"))
+        assertNull(matcher.regexError("(\\d{2})+"))
+    }
+
+    @Test
+    fun regexMatchesNormal5KbTextAndCapsOverlongInput() {
+        val longNormal = "x".repeat(4_000) + " harcama"
+        val r = rule(text = TextCondition(MatchMode.REGEX, ".*harcama"))
+        // Capped at 2048 chars for regex, so trailing token past 2048 is not matched, while within 2048 works.
+        assertFalse(matcher.matches(r, snap(text = longNormal), now))
+        val withinCap = "x".repeat(1_500) + " harcama"
+        assertTrue(matcher.matches(r, snap(text = withinCap), now))
+    }
+
+    @Test
+    fun regexCacheEvictsOldEntriesPastCapacity() {
+        for (i in 0 until 300) {
+            assertNull(matcher.regexError("token_$i"))
+            assertNotNull(matcher.regexError("(unclosed_$i"))
+        }
+        assertNull(matcher.regexError("token_299"))
+    }
+
+    @Test
+    fun expandedCurrencyFormatsAndExclusions() {
+        mapOf(
+            "£49.99" to 49.99,
+            "¥1000" to 1000.0,
+            "₹250" to 250.0,
+            "CHF 12.50" to 12.5,
+            "100 GBP" to 100.0,
+            "100 JPY" to 100.0,
+            "100 PLN" to 100.0,
+            "100 zł" to 100.0,
+            "100 Kč" to 100.0,
+            "100 лв" to 100.0,
+            "US$25.00" to 25.0,
+            "CA$30" to 30.0,
+            "R$100" to 100.0,
+            "99,50 kr" to 99.5,
+            "50kr" to 50.0,
+            "100 tl" to 100.0,
+            "1234 ARS$80" to 80.0,
+        ).forEach { (text, expected) ->
+            assertTrue(text, ConditionMatcher.hasAmount(text))
+            assertEquals(text, expected, ConditionMatcher.firstAmount(text)!!, 0.001)
+        }
+        listOf("kr 50", "100 usd", "100 all", "100 pen", "100 KR").forEach {
+            assertFalse(it, ConditionMatcher.hasAmount(it))
+        }
     }
 }

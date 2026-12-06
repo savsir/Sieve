@@ -19,6 +19,7 @@ import java.time.ZonedDateTime
 class RuleEngine(
     private val matcher: ConditionMatcher,
     private val throttle: ThrottleTracker,
+    private val onThrottleChanged: ((Map<String, Long>) -> Unit)? = null,
 ) {
     fun evaluate(n: NotificationSnapshot, rules: List<Rule>, now: ZonedDateTime): Decision {
         val matched = rules.filter { it.enabled && matcher.matches(it, n, now) }
@@ -37,16 +38,23 @@ class RuleEngine(
 
         if (matched.any { it.action == RuleAction.BLOCK }) return Decision.Block(ids)
 
-        val throttleRule = matched.firstOrNull {
-            it.action == RuleAction.THROTTLE && it.throttleWindowMs != null
-        }
-        if (throttleRule != null) {
-            return if (throttle.allow(throttleRule.id, throttleRule.throttleWindowMs!!)) {
+        val throttleRequests = matched
+            .filter { it.action == RuleAction.THROTTLE && it.throttleWindowMs != null }
+            .map {
+                ThrottleRequest(
+                    key = ThrottleTracker.throttleKey(it.id, if (it.throttlePerApp) n.packageName else null),
+                    windowMs = it.throttleWindowMs!!,
+                )
+            }
+        if (throttleRequests.isNotEmpty()) {
+            return if (throttle.allowAll(throttleRequests, onThrottleChanged)) {
                 Decision.Pass(ids)
             } else {
                 Decision.Throttle(ids)
             }
         }
+
+        if (matched.any { it.action == RuleAction.DIGEST }) return Decision.Digest(ids)
 
         if (matched.any { it.action == RuleAction.STACK }) return Decision.Stack(ids)
 

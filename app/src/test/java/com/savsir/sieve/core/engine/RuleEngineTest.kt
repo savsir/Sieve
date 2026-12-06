@@ -18,9 +18,13 @@ class RuleEngineTest {
     private val engine = RuleEngine(ConditionMatcher(), ThrottleTracker { clockMs })
     private val now = ZonedDateTime.of(2026, 12, 1, 12, 0, 0, 0, ZoneId.of("Europe/Istanbul"))
 
-    private fun snap(title: String = "hello", text: String = "") = NotificationSnapshot(
+    private fun snap(
+        title: String = "hello",
+        text: String = "",
+        pkg: String = "com.example.app",
+    ) = NotificationSnapshot(
         key = "k",
-        packageName = "com.example.app",
+        packageName = pkg,
         appLabel = "App",
         title = title,
         text = text,
@@ -36,6 +40,7 @@ class RuleEngineTest {
         level: Level? = null,
         enabled: Boolean = true,
         throttleMs: Long? = null,
+        throttlePerApp: Boolean = false,
         name: String = "r$id",
     ) = Rule(
         id = id,
@@ -44,6 +49,7 @@ class RuleEngineTest {
         action = action,
         level = level,
         throttleWindowMs = throttleMs,
+        throttlePerApp = throttlePerApp,
     )
 
     private fun eval(rules: List<Rule>, n: NotificationSnapshot = snap()) = engine.evaluate(n, rules, now)
@@ -191,5 +197,48 @@ class RuleEngineTest {
     fun allowedNotificationStillHitsBlockRules() {
         val rules = listOf(allowlist(1), rule(2, RuleAction.BLOCK))
         assertTrue(eval(rules, snap(title = "Siparis")) is Decision.Block)
+    }
+
+    @Test
+    fun digestActionAndPrecedence() {
+        val digestOnly = eval(listOf(rule(1, RuleAction.DIGEST)))
+        assertTrue(digestOnly is Decision.Digest)
+        assertEquals(listOf(1L), digestOnly.matchedRuleIds)
+
+        assertTrue(eval(listOf(rule(1, RuleAction.STACK), rule(2, RuleAction.DIGEST))) is Decision.Digest)
+        assertTrue(eval(listOf(rule(1, RuleAction.DIGEST), rule(2, RuleAction.BLOCK))) is Decision.Block)
+        assertTrue(eval(listOf(rule(1, RuleAction.DIGEST), rule(2, RuleAction.PRIORITIZE, Level.NORMAL))) is Decision.Prioritize)
+        clockMs = 1_000L
+        assertTrue(eval(listOf(rule(1, RuleAction.DIGEST), rule(2, RuleAction.THROTTLE, throttleMs = 1000))) is Decision.Pass)
+    }
+
+    @Test
+    fun perAppThrottleIsolatesPackagesAndInvokesCallback() {
+        var latestSnapshot: Map<String, Long>? = null
+        val trackedEngine = RuleEngine(ConditionMatcher(), ThrottleTracker { clockMs }) { latestSnapshot = it }
+        val rules = listOf(rule(1, RuleAction.THROTTLE, throttleMs = 1000, throttlePerApp = true))
+
+        clockMs = 5_000L
+        assertTrue(trackedEngine.evaluate(snap(pkg = "com.a"), rules, now) is Decision.Pass)
+        assertEquals(mapOf("1:com.a" to 5_000L), latestSnapshot)
+
+        clockMs = 5_500L
+        assertTrue(trackedEngine.evaluate(snap(pkg = "com.a"), rules, now) is Decision.Throttle)
+        assertTrue(trackedEngine.evaluate(snap(pkg = "com.b"), rules, now) is Decision.Pass)
+        assertEquals(mapOf("1:com.a" to 5_000L, "1:com.b" to 5_500L), latestSnapshot)
+    }
+
+    @Test
+    fun multipleThrottleRulesEvaluatedTogether() {
+        val rules = listOf(
+            rule(1, RuleAction.THROTTLE, throttleMs = 1000),
+            rule(2, RuleAction.THROTTLE, throttleMs = 5000),
+        )
+        clockMs = 10_000L
+        assertTrue(eval(rules) is Decision.Pass)
+        clockMs = 12_000L
+        assertTrue(eval(rules) is Decision.Throttle)
+        clockMs = 15_000L
+        assertTrue(eval(rules) is Decision.Pass)
     }
 }

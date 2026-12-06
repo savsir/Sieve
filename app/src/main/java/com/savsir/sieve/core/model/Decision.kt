@@ -1,7 +1,7 @@
 package com.savsir.sieve.core.model
 
 enum class DecisionKind {
-    PRIORITIZED, BLOCKED, STACKED, THROTTLED, PASSED
+    PRIORITIZED, BLOCKED, STACKED, THROTTLED, DIGESTED, PASSED
 }
 
 sealed interface Decision {
@@ -28,6 +28,10 @@ sealed interface Decision {
 
     data class Throttle(override val matchedRuleIds: List<Long>) : Decision {
         override val kind: DecisionKind get() = DecisionKind.THROTTLED
+    }
+
+    data class Digest(override val matchedRuleIds: List<Long>) : Decision {
+        override val kind: DecisionKind get() = DecisionKind.DIGESTED
     }
 
     data class Pass(override val matchedRuleIds: List<Long>) : Decision {
