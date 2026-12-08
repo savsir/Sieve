@@ -6,6 +6,7 @@ import androidx.activity.compose.BackHandler
 import androidx.annotation.StringRes
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -15,6 +16,7 @@ import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -63,8 +65,8 @@ import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Timer
 import androidx.compose.material.icons.filled.Title
+import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.VisibilityOff
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -98,16 +100,20 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.coerceAtLeast
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -117,6 +123,7 @@ import com.savsir.sieve.core.model.MatchMode
 import com.savsir.sieve.core.model.RuleAction
 import com.savsir.sieve.core.model.SMS_PACKAGE_TOKEN
 import com.savsir.sieve.core.model.TextField
+import com.savsir.sieve.ui.components.ConfirmDialog
 import com.savsir.sieve.ui.components.ConnectedChoiceRow
 import com.savsir.sieve.ui.components.ShapedIcon
 import com.savsir.sieve.ui.components.SieveDetailBar
@@ -142,39 +149,25 @@ fun RuleEditScreen(
 ) {
     val form by viewModel.form.collectAsStateWithLifecycle()
     val errors by viewModel.visibleErrors.collectAsStateWithLifecycle()
-    val notFound by viewModel.notFound.collectAsStateWithLifecycle()
-    val saving by viewModel.saving.collectAsStateWithLifecycle()
-    val saveFailed by viewModel.saveFailed.collectAsStateWithLifecycle()
-    val deleteFailed by viewModel.deleteFailed.collectAsStateWithLifecycle()
-    val apps by viewModel.apps.collectAsStateWithLifecycle()
+    val status by viewModel.status.collectAsStateWithLifecycle()
     val levelColors by viewModel.levelColors.collectAsStateWithLifecycle()
     val hasUnsavedChanges by viewModel.hasUnsavedChanges.collectAsStateWithLifecycle()
-    val dryRun by viewModel.dryRun.collectAsStateWithLifecycle()
-    val dryRunning by viewModel.dryRunning.collectAsStateWithLifecycle()
+    val saving = status.saving
+    val apps = status.apps
 
     var discardDialog by remember { mutableStateOf(false) }
     val requestClose = { if (hasUnsavedChanges && !saving) discardDialog = true else onClose() }
     BackHandler(enabled = hasUnsavedChanges && !saving) { discardDialog = true }
 
     if (discardDialog) {
-        AlertDialog(
-            onDismissRequest = { discardDialog = false },
-            icon = { Icon(Icons.Filled.ErrorOutline, contentDescription = null) },
-            title = { Text(stringResource(R.string.rule_unsaved_title)) },
-            text = { Text(stringResource(R.string.rule_unsaved_message)) },
-            confirmButton = {
-                TextButton(onClick = {
-                    discardDialog = false
-                    onClose()
-                }) {
-                    Text(stringResource(R.string.rule_unsaved_discard), color = MaterialTheme.colorScheme.error)
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { discardDialog = false }) {
-                    Text(stringResource(R.string.rule_unsaved_keep_editing))
-                }
-            },
+        ConfirmDialog(
+            title = R.string.rule_unsaved_title,
+            message = R.string.rule_unsaved_message,
+            confirmLabel = R.string.rule_unsaved_discard,
+            dismissLabel = R.string.rule_unsaved_keep_editing,
+            icon = Icons.Filled.ErrorOutline,
+            onConfirm = onClose,
+            onDismiss = { discardDialog = false },
         )
     }
 
@@ -187,24 +180,19 @@ fun RuleEditScreen(
     if (helpDialog) ConditionHelpDialog(onDismiss = { helpDialog = false })
 
     if (deleteDialog) {
-        AlertDialog(
-            onDismissRequest = { deleteDialog = false },
-            icon = { Icon(Icons.Filled.Delete, contentDescription = null) },
-            title = { Text(stringResource(R.string.rules_confirm_delete_title)) },
-            text = { Text(stringResource(R.string.rule_delete_message)) },
-            confirmButton = {
-                TextButton(onClick = {
-                    deleteDialog = false
-                    viewModel.delete(onClose)
-                }) {
-                    Text(stringResource(R.string.rules_delete), color = MaterialTheme.colorScheme.error)
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { deleteDialog = false }) { Text(stringResource(R.string.rule_time_cancel)) }
-            },
+        ConfirmDialog(
+            title = R.string.rules_confirm_delete_title,
+            message = R.string.rule_delete_message,
+            confirmLabel = R.string.rules_delete,
+            icon = Icons.Filled.Delete,
+            onConfirm = { viewModel.delete(onClose) },
+            onDismiss = { deleteDialog = false },
         )
     }
+
+    // Motion for switching between the single search box and separate fields.
+    val layoutEffects = MaterialTheme.motionScheme.defaultEffectsSpec<Float>()
+    val layoutSpatialSize = MaterialTheme.motionScheme.defaultSpatialSpec<IntSize>()
 
     Scaffold(
         topBar = {
@@ -246,7 +234,7 @@ fun RuleEditScreen(
     ) { padding ->
         if (f == null) {
             Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.Center) {
-                if (notFound) {
+                if (status.notFound) {
                     Text(stringResource(R.string.rule_not_found), style = MaterialTheme.typography.bodyLarge)
                 } else {
                     LoadingIndicator()
@@ -273,8 +261,8 @@ fun RuleEditScreen(
                 .padding(horizontal = 16.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            if (saveFailed) ErrorBanner(R.string.rule_save_failed)
-            if (deleteFailed) ErrorBanner(R.string.rule_delete_failed)
+            if (status.saveFailed) ErrorBanner(R.string.rule_save_failed)
+            if (status.deleteFailed) ErrorBanner(R.string.rule_delete_failed)
             if (RuleFormError.NoCondition in errors) ErrorBanner(R.string.rule_error_no_condition)
 
             OutlinedTextField(
@@ -333,41 +321,67 @@ fun RuleEditScreen(
                 Icons.Filled.FilterAlt,
                 R.string.rule_conditions,
                 R.string.rule_conditions_desc,
-                trailing = if (f.advanced) {
-                    null
-                } else {
-                    {
+                trailing = {
+                    // The regex switch belongs to the single search box only. It only fades and keeps
+                    // its place, so the card title does not move while the fields below change.
+                    val regexAlpha by animateFloatAsState(
+                        targetValue = if (f.advanced) 0f else 1f,
+                        animationSpec = layoutEffects,
+                        label = "regexChipAlpha",
+                    )
+                    Box(
+                        Modifier
+                            .graphicsLayer { alpha = regexAlpha }
+                            .then(if (f.advanced) Modifier.clearAndSetSemantics {} else Modifier),
+                    ) {
                         RegexChip(selected = f.regex) { on ->
-                            val m = if (on) MatchMode.REGEX else MatchMode.CONTAINS
-                            viewModel.update { it.withSharedMode(m) }
+                            if (!f.advanced) {
+                                val m = if (on) MatchMode.REGEX else MatchMode.CONTAINS
+                                viewModel.update { it.withSharedMode(m) }
+                            }
                         }
                     }
                 },
             ) {
-                if (f.advanced) {
-                    ConditionSlot.entries.forEach { slot ->
-                        val ui = slot.ui
-                        ConditionField(
-                            label = ui.label,
-                            icon = ui.icon,
-                            input = f[slot],
-                            invalid = RuleFormError.InvalidRegex(slot) in errors,
-                            errorRes = ui.errorRes,
-                            hintRes = ui.hintRes,
-                            onInput = { input -> viewModel.update { it.withCondition(slot) { input } } },
-                        )
-                        if (slot == ConditionSlot.ANY_TEXT) {
-                            SearchFieldChips(f.anyTextFields) { fields -> viewModel.update { it.copy(anyTextFields = fields) } }
+                // Fades through to the other layout while the card resizes to it.
+                AnimatedContent(
+                    targetState = f.advanced,
+                    transitionSpec = {
+                        fadeIn(layoutEffects) togetherWith fadeOut(layoutEffects) using
+                            SizeTransform(clip = true) { _, _ -> layoutSpatialSize }
+                    },
+                    label = "conditionsLayout",
+                ) { advanced ->
+                    Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                        if (advanced) {
+                            ConditionSlot.entries.forEach { slot ->
+                                val ui = slot.ui
+                                ConditionField(
+                                    label = ui.label,
+                                    icon = ui.icon,
+                                    input = f[slot],
+                                    invalid = RuleFormError.InvalidRegex(slot) in errors,
+                                    errorRes = ui.errorRes,
+                                    hintRes = ui.hintRes,
+                                    onInput = { input -> viewModel.update { it.withCondition(slot) { input } } },
+                                )
+                                if (slot == ConditionSlot.ANY_TEXT) {
+                                    SearchFieldChips(f.anyTextFields) { fields ->
+                                        viewModel.update { it.copy(anyTextFields = fields) }
+                                    }
+                                }
+                            }
+                        } else {
+                            SimpleConditions(
+                                form = f,
+                                anyTextInvalid = RuleFormError.InvalidRegex(ConditionSlot.ANY_TEXT) in errors,
+                                excludeInvalid = RuleFormError.InvalidRegex(ConditionSlot.EXCLUDE) in errors,
+                                onUpdate = viewModel::update,
+                            )
                         }
                     }
-                } else {
-                    SimpleConditions(
-                        form = f,
-                        anyTextInvalid = RuleFormError.InvalidRegex(ConditionSlot.ANY_TEXT) in errors,
-                        excludeInvalid = RuleFormError.InvalidRegex(ConditionSlot.EXCLUDE) in errors,
-                        onUpdate = viewModel::update,
-                    )
                 }
+                LayoutSwitch(form = f, onAdvanced = viewModel::setAdvanced)
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                 Column {
                     ToggleRow(
@@ -499,11 +513,11 @@ fun RuleEditScreen(
 
             FilledTonalButton(
                 onClick = { viewModel.runDryRun() },
-                enabled = !dryRunning && !saving,
+                enabled = !status.dryRunning && !saving,
                 shapes = ButtonDefaults.shapes(),
                 modifier = Modifier.fillMaxWidth(),
             ) {
-                if (dryRunning) {
+                if (status.dryRunning) {
                     LoadingIndicator(modifier = Modifier.size(18.dp))
                 } else {
                     Icon(Icons.Filled.History, contentDescription = null, modifier = Modifier.size(18.dp))
@@ -524,7 +538,7 @@ fun RuleEditScreen(
             )
         }
 
-        val result = dryRun
+        val result = status.dryRun
         if (result != null) {
             DryRunSheet(
                 result = result,
@@ -782,6 +796,53 @@ private fun RegexChip(selected: Boolean, onChange: (Boolean) -> Unit) {
         // Always an icon, so the chip keeps its width and the card title does not shift.
         leadingIcon = { ChipStateIcon(selected) },
     )
+}
+
+/** Switches the conditions between the single search box and separate fields per text. */
+@Composable
+private fun LayoutSwitch(form: RuleForm, onAdvanced: (Boolean) -> Unit) {
+    val canSimplify = remember(form) { !form.advanced || !needsAdvanced(form.toRule()) }
+    val effects = MaterialTheme.motionScheme.defaultEffectsSpec<Float>()
+    val spatialSize = MaterialTheme.motionScheme.defaultSpatialSpec<IntSize>()
+    // The icon turns half a circle each way, so the switch reads as a toggle.
+    val iconTurn by animateFloatAsState(
+        targetValue = if (form.advanced) 180f else 0f,
+        animationSpec = MaterialTheme.motionScheme.defaultSpatialSpec(),
+        label = "layoutIconTurn",
+    )
+    Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+        TextButton(onClick = { onAdvanced(!form.advanced) }, enabled = canSimplify) {
+            Icon(
+                Icons.Filled.Tune,
+                contentDescription = null,
+                modifier = Modifier.size(ButtonDefaults.IconSize).rotate(iconTurn),
+            )
+            AnimatedContent(
+                targetState = form.advanced,
+                transitionSpec = {
+                    fadeIn(effects) togetherWith fadeOut(effects) using SizeTransform(clip = false) { _, _ -> spatialSize }
+                },
+                label = "layoutLabel",
+            ) { advanced ->
+                Text(
+                    stringResource(if (advanced) R.string.rule_layout_simple else R.string.rule_layout_advanced),
+                    modifier = Modifier.padding(start = 8.dp),
+                )
+            }
+        }
+        AnimatedVisibility(
+            visible = !canSimplify,
+            enter = fadeIn(effects) + expandVertically(MaterialTheme.motionScheme.defaultSpatialSpec()),
+            exit = fadeOut(effects) + shrinkVertically(MaterialTheme.motionScheme.defaultSpatialSpec()),
+        ) {
+            Text(
+                stringResource(R.string.rule_layout_simple_unavailable),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+            )
+        }
+    }
 }
 
 /** How a [ConditionSlot] looks in the advanced layout. */

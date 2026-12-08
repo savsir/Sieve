@@ -30,7 +30,6 @@ import androidx.compose.material.icons.filled.Layers
 import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.SearchOff
 import androidx.compose.material.icons.filled.Timer
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -54,7 +53,6 @@ import androidx.compose.material3.SwipeToDismissBox
 import androidx.compose.material3.SwipeToDismissBoxState
 import androidx.compose.material3.SwipeToDismissBoxValue
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
@@ -84,6 +82,7 @@ import com.savsir.sieve.core.model.Rule
 import com.savsir.sieve.core.model.RuleAction
 import com.savsir.sieve.core.model.RuleSort
 import com.savsir.sieve.core.presets.displayName
+import com.savsir.sieve.ui.components.ConfirmDialog
 import com.savsir.sieve.ui.components.EmptyState
 import com.savsir.sieve.ui.components.SearchField
 import com.savsir.sieve.ui.components.SectionHeader
@@ -351,19 +350,12 @@ private fun RuleRow(
     )
     stateHolder.value = dismissState
     if (confirming) {
-        AlertDialog(
-            onDismissRequest = { confirming = false },
-            title = { Text(stringResource(R.string.rules_confirm_delete_title)) },
-            text = { Text(stringResource(R.string.rules_confirm_delete_message)) },
-            confirmButton = {
-                TextButton(onClick = {
-                    confirming = false
-                    currentDelete { resetSwipe() }
-                }) { Text(stringResource(R.string.rules_delete)) }
-            },
-            dismissButton = {
-                TextButton(onClick = { confirming = false }) { Text(stringResource(R.string.rule_time_cancel)) }
-            },
+        ConfirmDialog(
+            title = R.string.rules_confirm_delete_title,
+            message = R.string.rules_confirm_delete_message,
+            confirmLabel = R.string.rules_delete,
+            onConfirm = { currentDelete { resetSwipe() } },
+            onDismiss = { confirming = false },
         )
     }
     val hits = rule.hitCount.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()

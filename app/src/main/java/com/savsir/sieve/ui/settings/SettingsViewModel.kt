@@ -2,7 +2,6 @@ package com.savsir.sieve.ui.settings
 
 import android.app.Application
 import android.net.Uri
-import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.savsir.sieve.core.io.BackupPayload
@@ -19,11 +18,9 @@ import com.savsir.sieve.notify.PriorityNotifier
 import com.savsir.sieve.service.AppInfoCache
 import com.savsir.sieve.service.GrantResult
 import com.savsir.sieve.service.SensitiveAccessStatus
+import com.savsir.sieve.ui.launchLogged
 import com.savsir.sieve.ui.onboarding.readPermissions
-import com.savsir.sieve.ui.rules.AppEntry
 import java.io.IOException
-import java.text.Collator
-import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
@@ -31,7 +28,6 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
@@ -113,15 +109,9 @@ class SettingsViewModel(
     }
 
     fun setShizukuAutoGrant(enabled: Boolean) {
-        viewModelScope.launch {
-            try {
-                container.settings.update { it.copy(shizukuAutoGrant = enabled) }
-                if (enabled) grantSensitiveAccessNow()
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                Log.w(TAG, "Setting Shizuku auto grant failed: ${e.javaClass.simpleName}")
-            }
+        launchLogged(TAG, "Setting Shizuku auto grant") {
+            container.settings.update { it.copy(shizukuAutoGrant = enabled) }
+            if (enabled) grantSensitiveAccessNow()
         }
     }
 
@@ -136,14 +126,8 @@ class SettingsViewModel(
     }
 
     private fun launchUpdate(what: String, transform: (Settings) -> Settings) {
-        viewModelScope.launch {
-            try {
-                container.settings.update(transform)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                Log.w(TAG, "$what failed: ${e.javaClass.simpleName}")
-            }
+        launchLogged(TAG, what) {
+            container.settings.update(transform)
         }
     }
 
@@ -172,156 +156,110 @@ class SettingsViewModel(
             .sorted()
             .take(MAX_DIGEST_TIMES)
         if (normalized.isEmpty()) return
-        viewModelScope.launch {
-            try {
-                container.settings.update { it.copy(digestTimesMinutes = normalized) }
-                DigestScheduler.scheduleNext(app, normalized)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                Log.w(TAG, "Setting digest times failed: ${e.javaClass.simpleName}")
-            }
+        launchLogged(TAG, "Setting digest times") {
+            container.settings.update { it.copy(digestTimesMinutes = normalized) }
+            DigestScheduler.scheduleNext(app, normalized)
         }
     }
 
     fun sendTestNotification(level: Level) {
-        viewModelScope.launch {
-            try {
-                val currentSettings = container.settings.settings.first()
-                val sent = withContext(Dispatchers.IO) {
-                    PriorityNotifier(app, container.settings, appInfo).showTest(level, currentSettings)
-                }
-                _events.send(if (sent) SettingsEvent.TestSent else SettingsEvent.TestBlocked)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                Log.w(TAG, "Sending test notification failed: ${e.javaClass.simpleName}")
-                _events.send(SettingsEvent.TestBlocked)
+        launchLogged(TAG, "Sending test notification", onError = { _events.send(SettingsEvent.TestBlocked) }) {
+            val currentSettings = container.settings.settings.first()
+            val sent = withContext(Dispatchers.IO) {
+                PriorityNotifier(app, container.settings, appInfo).showTest(level, currentSettings)
             }
+            _events.send(if (sent) SettingsEvent.TestSent else SettingsEvent.TestBlocked)
         }
     }
 
     fun deliverDigestNow() {
-        viewModelScope.launch {
-            try {
-                val items = withContext(Dispatchers.IO) { container.digest.getAll() }
-                if (items.isEmpty()) {
-                    _events.send(SettingsEvent.DigestEmpty)
-                    return@launch
-                }
-                val delivered = withContext(Dispatchers.IO) {
-                    DigestManager(app, container).deliverNow()
-                }
-                _events.send(if (delivered) SettingsEvent.DigestDelivered else SettingsEvent.DigestBlocked)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                Log.w(TAG, "Delivering digest failed: ${e.javaClass.simpleName}")
-                _events.send(SettingsEvent.DigestBlocked)
+        launchLogged(TAG, "Delivering digest", onError = { _events.send(SettingsEvent.DigestBlocked) }) {
+            val items = withContext(Dispatchers.IO) { container.digest.getAll() }
+            if (items.isEmpty()) {
+                _events.send(SettingsEvent.DigestEmpty)
+                return@launchLogged
             }
+            val delivered = withContext(Dispatchers.IO) {
+                DigestManager(app, container).deliverNow()
+            }
+            _events.send(if (delivered) SettingsEvent.DigestDelivered else SettingsEvent.DigestBlocked)
         }
     }
 
     fun clearHistory() {
-        viewModelScope.launch {
-            try {
-                withContext(Dispatchers.IO) { container.history.deleteAll() }
-                _events.send(SettingsEvent.HistoryCleared)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                Log.w(TAG, "Clearing history failed: ${e.javaClass.simpleName}")
-            }
+        launchLogged(TAG, "Clearing history") {
+            withContext(Dispatchers.IO) { container.history.deleteAll() }
+            _events.send(SettingsEvent.HistoryCleared)
         }
     }
 
     /** Resolves the level's current channel id off the main thread, then calls [onId] on the main thread. */
     fun resolveChannelId(level: Level, onId: (String) -> Unit) {
-        viewModelScope.launch {
-            try {
-                val version = container.settings.settings.first().criticalChannelVersion
-                var createdWithDnd: Boolean? = null
-                val id = withContext(Dispatchers.IO) {
-                    channelManager.channelIdFor(level, version) { createdWithDnd = it }
-                }
-                createdWithDnd?.let { dnd ->
-                    container.settings.update { it.copy(criticalChannelCreatedWithDnd = dnd) }
-                }
-                onId(id)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                Log.w(TAG, "Resolving channel failed: ${e.javaClass.simpleName}")
+        launchLogged(TAG, "Resolving channel") {
+            val version = container.settings.settings.first().criticalChannelVersion
+            var createdWithDnd: Boolean? = null
+            val id = withContext(Dispatchers.IO) {
+                channelManager.channelIdFor(level, version) { createdWithDnd = it }
             }
+            createdWithDnd?.let { dnd ->
+                container.settings.update { it.copy(criticalChannelCreatedWithDnd = dnd) }
+            }
+            onId(id)
         }
     }
 
     fun export(uri: Uri, includeSettings: Boolean = true) {
-        viewModelScope.launch {
-            try {
-                val rules = container.rules.rules.first()
-                val backupSettings = if (includeSettings) {
-                    val s = container.settings.settings.first()
-                    BackupSettings(
-                        historyRetentionDays = s.historyRetentionDays,
-                        levelColors = s.levelColors,
-                        unmonitoredPackages = s.unmonitoredPackages,
-                        ignoredNoisyPackages = s.ignoredNoisyPackages,
-                        hideOriginalOnPrioritize = s.hideOriginalOnPrioritize,
-                        criticalRepeatMinutes = s.criticalRepeatMinutes,
-                        digestTimesMinutes = s.digestTimesMinutes,
-                    )
-                } else {
-                    null
-                }
-                val json = RuleJsonCodec.encodeBackup(rules, backupSettings)
-                withContext(Dispatchers.IO) {
-                    val out = app.contentResolver.openOutputStream(uri) ?: throw IOException("No output stream")
-                    out.use { it.write(json.toByteArray(Charsets.UTF_8)) }
-                }
-                _events.send(SettingsEvent.Exported)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                Log.w(TAG, "Export failed: ${e.javaClass.simpleName}")
-                _events.send(SettingsEvent.ExportFailed)
+        launchLogged(TAG, "Export", onError = { _events.send(SettingsEvent.ExportFailed) }) {
+            val rules = container.rules.rules.first()
+            val backupSettings = if (includeSettings) {
+                val s = container.settings.settings.first()
+                BackupSettings(
+                    historyRetentionDays = s.historyRetentionDays,
+                    levelColors = s.levelColors,
+                    unmonitoredPackages = s.unmonitoredPackages,
+                    ignoredNoisyPackages = s.ignoredNoisyPackages,
+                    hideOriginalOnPrioritize = s.hideOriginalOnPrioritize,
+                    criticalRepeatMinutes = s.criticalRepeatMinutes,
+                    digestTimesMinutes = s.digestTimesMinutes,
+                )
+            } else {
+                null
             }
+            val json = RuleJsonCodec.encodeBackup(rules, backupSettings)
+            withContext(Dispatchers.IO) {
+                val out = app.contentResolver.openOutputStream(uri) ?: throw IOException("No output stream")
+                out.use { it.write(json.toByteArray(Charsets.UTF_8)) }
+            }
+            _events.send(SettingsEvent.Exported)
         }
     }
 
     fun import(uri: Uri) {
-        viewModelScope.launch {
-            try {
-                val text = withContext(Dispatchers.IO) {
-                    val input = app.contentResolver.openInputStream(uri) ?: throw IOException("No input stream")
-                    input.bufferedReader(Charsets.UTF_8).use { reader ->
-                        val sb = StringBuilder()
-                        val buf = CharArray(8 * 1024)
-                        while (true) {
-                            val n = reader.read(buf)
-                            if (n < 0) break
-                            sb.append(buf, 0, n)
-                            if (sb.length > MAX_IMPORT_CHARS) return@use null
-                        }
-                        sb.toString()
+        launchLogged(TAG, "Import", onError = { _events.send(SettingsEvent.ImportFailed) }) {
+            val text = withContext(Dispatchers.IO) {
+                val input = app.contentResolver.openInputStream(uri) ?: throw IOException("No input stream")
+                input.bufferedReader(Charsets.UTF_8).use { reader ->
+                    val sb = StringBuilder()
+                    val buf = CharArray(8 * 1024)
+                    while (true) {
+                        val n = reader.read(buf)
+                        if (n < 0) break
+                        sb.append(buf, 0, n)
+                        if (sb.length > MAX_IMPORT_CHARS) return@use null
                     }
+                    sb.toString()
                 }
-                if (text == null) {
-                    _events.send(SettingsEvent.ImportTooLarge)
-                    return@launch
-                }
-                val payload = RuleJsonCodec.decodeBackup(text).getOrThrow()
-                if (payload.settings != null) {
-                    _pendingImport.value = payload
-                } else {
-                    val inserted = container.rules.importRules(payload.rules)
-                    _events.send(SettingsEvent.Imported(inserted, payload.rules.size - inserted))
-                }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                Log.w(TAG, "Import failed: ${e.javaClass.simpleName}")
-                _events.send(SettingsEvent.ImportFailed)
+            }
+            if (text == null) {
+                _events.send(SettingsEvent.ImportTooLarge)
+                return@launchLogged
+            }
+            val payload = RuleJsonCodec.decodeBackup(text).getOrThrow()
+            if (payload.settings != null) {
+                _pendingImport.value = payload
+            } else {
+                val inserted = container.rules.importRules(payload.rules)
+                _events.send(SettingsEvent.Imported(inserted, payload.rules.size - inserted))
             }
         }
     }
@@ -329,39 +267,32 @@ class SettingsViewModel(
     fun confirmImport(applySettings: Boolean) {
         val payload = _pendingImport.value ?: return
         _pendingImport.value = null
-        viewModelScope.launch {
-            try {
-                val inserted = container.rules.importRules(payload.rules)
-                val skipped = payload.rules.size - inserted
-                val backupSettings = payload.settings
-                if (applySettings && backupSettings != null) {
-                    val previousDigestTimes = container.settings.settings.first().digestTimesMinutes
-                    var updatedDigestTimes = previousDigestTimes
-                    container.settings.update { current ->
-                        val next = current.copy(
-                            historyRetentionDays = backupSettings.historyRetentionDays ?: current.historyRetentionDays,
-                            levelColors = backupSettings.levelColors?.let { current.levelColors + it } ?: current.levelColors,
-                            unmonitoredPackages = backupSettings.unmonitoredPackages ?: current.unmonitoredPackages,
-                            ignoredNoisyPackages = backupSettings.ignoredNoisyPackages ?: current.ignoredNoisyPackages,
-                            hideOriginalOnPrioritize = backupSettings.hideOriginalOnPrioritize ?: current.hideOriginalOnPrioritize,
-                            criticalRepeatMinutes = backupSettings.criticalRepeatMinutes ?: current.criticalRepeatMinutes,
-                            digestTimesMinutes = backupSettings.digestTimesMinutes ?: current.digestTimesMinutes,
-                        )
-                        updatedDigestTimes = next.digestTimesMinutes
-                        next
-                    }
-                    if (updatedDigestTimes != previousDigestTimes) {
-                        DigestScheduler.scheduleNext(app, updatedDigestTimes)
-                    }
-                    _events.send(SettingsEvent.ImportedWithSettings(inserted, skipped))
-                } else {
-                    _events.send(SettingsEvent.Imported(inserted, skipped))
+        launchLogged(TAG, "Confirming import", onError = { _events.send(SettingsEvent.ImportFailed) }) {
+            val inserted = container.rules.importRules(payload.rules)
+            val skipped = payload.rules.size - inserted
+            val backupSettings = payload.settings
+            if (applySettings && backupSettings != null) {
+                val previousDigestTimes = container.settings.settings.first().digestTimesMinutes
+                var updatedDigestTimes = previousDigestTimes
+                container.settings.update { current ->
+                    val next = current.copy(
+                        historyRetentionDays = backupSettings.historyRetentionDays ?: current.historyRetentionDays,
+                        levelColors = backupSettings.levelColors?.let { current.levelColors + it } ?: current.levelColors,
+                        unmonitoredPackages = backupSettings.unmonitoredPackages ?: current.unmonitoredPackages,
+                        ignoredNoisyPackages = backupSettings.ignoredNoisyPackages ?: current.ignoredNoisyPackages,
+                        hideOriginalOnPrioritize = backupSettings.hideOriginalOnPrioritize ?: current.hideOriginalOnPrioritize,
+                        criticalRepeatMinutes = backupSettings.criticalRepeatMinutes ?: current.criticalRepeatMinutes,
+                        digestTimesMinutes = backupSettings.digestTimesMinutes ?: current.digestTimesMinutes,
+                    )
+                    updatedDigestTimes = next.digestTimesMinutes
+                    next
                 }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                Log.w(TAG, "Confirming import failed: ${e.javaClass.simpleName}")
-                _events.send(SettingsEvent.ImportFailed)
+                if (updatedDigestTimes != previousDigestTimes) {
+                    DigestScheduler.scheduleNext(app, updatedDigestTimes)
+                }
+                _events.send(SettingsEvent.ImportedWithSettings(inserted, skipped))
+            } else {
+                _events.send(SettingsEvent.Imported(inserted, skipped))
             }
         }
     }
@@ -376,78 +307,5 @@ class SettingsViewModel(
         const val MAX_DIGEST_TIMES = 4
         const val MAX_MINUTE_OF_DAY = 1439
         val VALID_REPEAT_MINUTES = setOf(0, 2, 5, 10)
-    }
-}
-
-data class UnmonitoredUiState(
-    val loaded: Boolean = false,
-    val items: List<AppEntry> = emptyList(),
-    val unmonitored: Set<String> = emptySet(),
-    val query: String = "",
-)
-
-class UnmonitoredAppsViewModel(
-    private val container: AppContainer,
-    private val app: Application,
-) : ViewModel() {
-    val appInfo = AppInfoCache(app.packageManager)
-
-    private val apps = MutableStateFlow<List<AppEntry>?>(null)
-    private val query = MutableStateFlow("")
-
-    val state: StateFlow<UnmonitoredUiState> = combine(apps, query, container.settings.settings) { list, q, s ->
-        val needle = q.trim()
-        UnmonitoredUiState(
-            loaded = list != null,
-            items = list.orEmpty().filter {
-                needle.isEmpty() || it.label.contains(needle, ignoreCase = true) || it.pkg.contains(needle, ignoreCase = true)
-            },
-            unmonitored = s.unmonitoredPackages,
-            query = q,
-        )
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), UnmonitoredUiState())
-
-    init {
-        viewModelScope.launch { apps.value = withContext(Dispatchers.IO) { loadApps() } }
-    }
-
-    fun setQuery(q: String) {
-        query.value = q
-    }
-
-    fun setUnmonitored(pkg: String, unmonitored: Boolean) {
-        viewModelScope.launch {
-            try {
-                container.settings.update {
-                    it.copy(
-                        unmonitoredPackages =
-                            if (unmonitored) it.unmonitoredPackages + pkg else it.unmonitoredPackages - pkg,
-                    )
-                }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                Log.w(TAG, "Toggling app failed: ${e.javaClass.simpleName}")
-            }
-        }
-    }
-
-    @Suppress("DEPRECATION")
-    private fun loadApps(): List<AppEntry> = try {
-        val pm = app.packageManager
-        val collator = Collator.getInstance()
-        pm.getInstalledApplications(0)
-            .filter { it.packageName != app.packageName }
-            .map { AppEntry(it.packageName, pm.getApplicationLabel(it).toString().ifBlank { it.packageName }) }
-            .sortedWith { a, b -> collator.compare(a.label, b.label) }
-    } catch (e: CancellationException) {
-        throw e
-    } catch (e: Exception) {
-        Log.w(TAG, "Listing apps failed: ${e.javaClass.simpleName}")
-        emptyList()
-    }
-
-    private companion object {
-        const val TAG = "SieveUnmonitored"
     }
 }

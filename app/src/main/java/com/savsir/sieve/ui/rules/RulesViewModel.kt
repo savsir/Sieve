@@ -25,8 +25,8 @@ import com.savsir.sieve.core.text.searchWords
 import com.savsir.sieve.core.text.searchableText
 import com.savsir.sieve.data.AppContainer
 import com.savsir.sieve.service.AppInfoCache
+import com.savsir.sieve.ui.launchLogged
 import java.text.Collator
-import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
@@ -39,7 +39,6 @@ import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
-import kotlinx.coroutines.launch
 
 enum class RuleSection { FINANCE_SECURITY, NOISE, MINE }
 
@@ -168,67 +167,36 @@ class RulesViewModel(private val container: AppContainer, private val app: Appli
         ) + rule.packages.map { if (it == SMS_PACKAGE_TOKEN) app.getString(R.string.rule_app_sms) else appInfo.label(it) }
 
     fun setSort(sort: RuleSort) {
-        viewModelScope.launch {
-            try {
-                container.settings.update { it.copy(ruleSort = sort) }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                Log.w(TAG, "Saving rule sort failed: ${e.javaClass.simpleName}")
-            }
+        launchLogged(TAG, "Saving rule sort") {
+            container.settings.update { it.copy(ruleSort = sort) }
         }
     }
 
     fun addPreset(rule: Rule) {
-        viewModelScope.launch {
-            try {
-                container.rules.importRules(listOf(rule))
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                Log.w(TAG, "Adding preset failed: ${e.javaClass.simpleName}")
-            }
+        launchLogged(TAG, "Adding preset") {
+            container.rules.importRules(listOf(rule))
         }
     }
 
     fun setEnabled(rule: Rule, enabled: Boolean) {
-        viewModelScope.launch {
-            try {
-                container.rules.setEnabled(rule.id, enabled)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                Log.w(TAG, "Toggling rule failed: ${e.javaClass.simpleName}")
-            }
+        launchLogged(TAG, "Toggling rule") {
+            container.rules.setEnabled(rule.id, enabled)
         }
     }
 
     /** [onFailed] runs on the main thread if the delete throws, so the UI can restore the row. */
     fun delete(rule: Rule, onFailed: () -> Unit = {}) {
-        viewModelScope.launch {
-            try {
-                container.rules.delete(rule.id)
-                container.removeRuleThrottle(rule.id)
-                _deleted.send(rule)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                Log.w(TAG, "Deleting rule failed: ${e.javaClass.simpleName}")
-                onFailed()
-            }
+        launchLogged(TAG, "Deleting rule", onError = { onFailed() }) {
+            container.rules.delete(rule.id)
+            container.removeRuleThrottle(rule.id)
+            _deleted.send(rule)
         }
     }
 
     /** Re-inserts a deleted rule with its original id. */
     fun restore(rule: Rule) {
-        viewModelScope.launch {
-            try {
-                container.rules.upsert(rule)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                Log.w(TAG, "Restoring rule failed: ${e.javaClass.simpleName}")
-            }
+        launchLogged(TAG, "Restoring rule") {
+            container.rules.upsert(rule)
         }
     }
 

@@ -221,6 +221,9 @@
     <string name="rule_cond_exclude_desc">Skipped if matched in title or text.</string>
     <string name="rule_mode_contains">Contains</string>
     <string name="rule_mode_regex">Regex</string>
+    <string name="rule_layout_advanced">Separate title, text and sender</string>
+    <string name="rule_layout_simple">Use a single search box</string>
+    <string name="rule_layout_simple_unavailable">To switch back, use the search box or only one of title, text and sender, with the same mode for search and exclude.</string>
     <string name="rule_requires_amount">Contains an amount</string>
     <string name="rule_requires_redacted">Content hidden (redacted)</string>
     <string name="rule_time_window">Time window</string>

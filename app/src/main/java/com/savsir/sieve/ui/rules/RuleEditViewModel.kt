@@ -1,7 +1,6 @@
 package com.savsir.sieve.ui.rules
 
 import android.app.Application
-import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.savsir.sieve.R
@@ -23,22 +22,23 @@ import com.savsir.sieve.core.presets.withSingleFieldAsSearch
 import com.savsir.sieve.data.AppContainer
 import com.savsir.sieve.data.history.HistoryRecord
 import com.savsir.sieve.service.AppInfoCache
-import java.text.Collator
+import com.savsir.sieve.ui.launchLogged
 import java.time.DayOfWeek
 import java.time.Instant
 import java.time.ZoneId
-import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
@@ -97,8 +97,9 @@ data class RuleForm(
     /** Where the [ConditionSlot.ANY_TEXT] pattern is searched; never empty. */
     val anyTextFields: Set<TextField> = TextCondition.DEFAULT_FIELDS,
     /**
-     * Shows the separate title, text and sender fields and a regex switch per field. Only set for a
-     * rule the single search box cannot show: one using those fields, or mixing regex and plain text.
+     * Shows the separate title, text and sender fields and a regex switch per field. Set on load for a
+     * rule the single search box cannot show (one using those fields, or mixing regex and plain text),
+     * and by the user through [RuleEditViewModel.setAdvanced].
      */
     val advanced: Boolean = false,
     val requiresAmount: Boolean = false,
@@ -233,8 +234,6 @@ fun RuleForm.Companion.from(original: Rule): RuleForm = original.withSingleField
     lastHitAt = rule.lastHitAt,
 ) }
 
-data class AppEntry(val pkg: String, val label: String)
-
 data class DryRunItem(
     val record: HistoryRecord,
     val oldDecision: DecisionKind,
@@ -258,6 +257,21 @@ data class RulePrefill(
     val name: String? = null,
     /** Starts the rule as "stack" instead of the default "prioritize". */
     val stack: Boolean = false,
+)
+
+/** Everything on the rule editor besides the form itself. */
+data class RuleEditStatus(
+    /** The rule to edit or duplicate is gone, or could not be read. */
+    val notFound: Boolean = false,
+    /** A save or delete is running. */
+    val saving: Boolean = false,
+    val saveFailed: Boolean = false,
+    val deleteFailed: Boolean = false,
+    /** Installed apps for the picker; null while loading. */
+    val apps: List<AppEntry>? = null,
+    val dryRunning: Boolean = false,
+    /** The last dry run's result while its sheet is open. */
+    val dryRun: DryRunResult? = null,
 )
 
 @OptIn(FlowPreview::class)
@@ -285,17 +299,8 @@ class RuleEditViewModel(
         current != null && initial != null && current.toRule() != initial.toRule()
     }.stateIn(viewModelScope, SharingStarted.Eagerly, false)
 
-    private val _notFound = MutableStateFlow(false)
-    val notFound: StateFlow<Boolean> = _notFound
-
-    private val _saving = MutableStateFlow(false)
-    val saving: StateFlow<Boolean> = _saving
-
-    private val _saveFailed = MutableStateFlow(false)
-    val saveFailed: StateFlow<Boolean> = _saveFailed
-
-    private val _deleteFailed = MutableStateFlow(false)
-    val deleteFailed: StateFlow<Boolean> = _deleteFailed
+    private val _status = MutableStateFlow(RuleEditStatus())
+    val status: StateFlow<RuleEditStatus> = _status.asStateFlow()
 
     private val _errors = MutableStateFlow<Set<RuleFormError>>(emptySet())
     private val showAllErrors = MutableStateFlow(false)
@@ -304,15 +309,6 @@ class RuleEditViewModel(
     val visibleErrors: StateFlow<Set<RuleFormError>> = combine(_errors, showAllErrors) { e, all ->
         if (all) e else e.filter { it is RuleFormError.InvalidRegex }.toSet()
     }.stateIn(viewModelScope, SharingStarted.Eagerly, emptySet())
-
-    private val _apps = MutableStateFlow<List<AppEntry>?>(null)
-    val apps: StateFlow<List<AppEntry>?> = _apps
-
-    private val _dryRun = MutableStateFlow<DryRunResult?>(null)
-    val dryRun: StateFlow<DryRunResult?> = _dryRun
-
-    private val _dryRunning = MutableStateFlow(false)
-    val dryRunning: StateFlow<Boolean> = _dryRunning
 
     /** Level colours from the settings, for the level picker. */
     val levelColors: StateFlow<Map<Level, Int>> = container.settings.settings
@@ -340,48 +336,34 @@ class RuleEditViewModel(
             _initialForm.value = initial
             _form.value = initial
         } else if (ruleId == 0L) {
-            viewModelScope.launch {
-                try {
-                    val sourceRule = container.rules.rules.first().firstOrNull { it.id == duplicateFromId }
-                    if (sourceRule == null) {
-                        _notFound.value = true
-                    } else {
-                        val copyName = app.getString(R.string.rule_copy_suffix, sourceRule.displayName(app.resources))
-                        val initial = RuleForm.from(sourceRule).copy(
-                            id = 0L,
-                            name = copyName,
-                            source = RuleSource.USER,
-                            presetId = null,
-                            hitCount = 0L,
-                            lastHitAt = null,
-                        )
-                        _initialForm.value = initial
-                        _form.value = initial
-                    }
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: Exception) {
-                    Log.w(TAG, "Loading rule failed: ${e.javaClass.simpleName}")
-                    _notFound.value = true
+            launchLogged(TAG, "Loading rule", onError = { _status.update { it.copy(notFound = true) } }) {
+                val sourceRule = container.rules.rules.first().firstOrNull { it.id == duplicateFromId }
+                if (sourceRule == null) {
+                    _status.update { it.copy(notFound = true) }
+                } else {
+                    val copyName = app.getString(R.string.rule_copy_suffix, sourceRule.displayName(app.resources))
+                    val initial = RuleForm.from(sourceRule).copy(
+                        id = 0L,
+                        name = copyName,
+                        source = RuleSource.USER,
+                        presetId = null,
+                        hitCount = 0L,
+                        lastHitAt = null,
+                    )
+                    _initialForm.value = initial
+                    _form.value = initial
                 }
             }
         } else {
-            viewModelScope.launch {
-                try {
-                    val rule = container.rules.rules.first().firstOrNull { it.id == ruleId }
-                    if (rule == null) {
-                        _notFound.value = true
-                    } else {
-                        storedName = rule.name
-                        val initial = RuleForm.from(rule).copy(name = rule.displayName(app.resources))
-                        _initialForm.value = initial
-                        _form.value = initial
-                    }
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: Exception) {
-                    Log.w(TAG, "Loading rule failed: ${e.javaClass.simpleName}")
-                    _notFound.value = true
+            launchLogged(TAG, "Loading rule", onError = { _status.update { it.copy(notFound = true) } }) {
+                val rule = container.rules.rules.first().firstOrNull { it.id == ruleId }
+                if (rule == null) {
+                    _status.update { it.copy(notFound = true) }
+                } else {
+                    storedName = rule.name
+                    val initial = RuleForm.from(rule).copy(name = rule.displayName(app.resources))
+                    _initialForm.value = initial
+                    _form.value = initial
                 }
             }
         }
@@ -392,8 +374,27 @@ class RuleEditViewModel(
             }
         }
         viewModelScope.launch {
-            _apps.value = withContext(Dispatchers.IO) { loadInstalledApps() }
+            val apps = withContext(Dispatchers.IO) { loadInstalledApps(app.packageManager) }
+            _status.update { it.copy(apps = apps) }
         }
+    }
+
+    /**
+     * Switches between the single search box and separate title, text and sender fields. Going back
+     * is skipped while the form holds a rule the search box cannot show (see [needsAdvanced]).
+     */
+    fun setAdvanced(advanced: Boolean) {
+        val f = _form.value ?: return
+        if (advanced == f.advanced) return
+        if (advanced) {
+            _form.value = f.copy(advanced = true)
+            return
+        }
+        val rule = f.toRule()
+        if (needsAdvanced(rule)) return
+        // A lone title, text or sender condition becomes a search in that field.
+        val simple = RuleForm.from(rule)
+        _form.value = f.copy(advanced = false, conditions = simple.conditions, anyTextFields = simple.anyTextFields)
     }
 
     fun update(transform: (RuleForm) -> RuleForm) {
@@ -402,128 +403,84 @@ class RuleEditViewModel(
 
     fun save(onDone: () -> Unit) {
         val f = _form.value ?: return
-        if (_saving.value) return
+        if (_status.value.saving) return
         val errors = f.validate(container.matcher)
         _errors.value = errors.toSet()
         if (errors.isNotEmpty()) {
             showAllErrors.value = true
             return
         }
-        _saving.value = true
-        _saveFailed.value = false
-        _deleteFailed.value = false
-        viewModelScope.launch {
-            try {
-                val rule = f.toRule()
-                // An untouched preset name is saved as it was, so it keeps following the app language.
-                val original = storedName?.takeIf { rule.name == _initialForm.value?.name?.trim() }
-                container.rules.upsert(if (original != null) rule.copy(name = original) else rule)
-                onDone()
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                Log.w(TAG, "Saving rule failed: ${e.javaClass.simpleName}")
-                _saveFailed.value = true
-            } finally {
-                _saving.value = false
-            }
-        }
+        _status.update { it.copy(saving = true, saveFailed = false, deleteFailed = false) }
+        launchLogged(TAG, "Saving rule", onError = { _status.update { it.copy(saveFailed = true) } }) {
+            val rule = f.toRule()
+            // An untouched preset name is saved as it was, so it keeps following the app language.
+            val original = storedName?.takeIf { rule.name == _initialForm.value?.name?.trim() }
+            container.rules.upsert(if (original != null) rule.copy(name = original) else rule)
+            onDone()
+        }.invokeOnCompletion { _status.update { it.copy(saving = false) } }
     }
 
     /** Deletes the loaded rule; does nothing for a rule that has not been saved yet. */
     fun delete(onDone: () -> Unit) {
         val f = _form.value ?: return
-        if (f.id == 0L || _saving.value) return
-        _saving.value = true
-        _deleteFailed.value = false
-        _saveFailed.value = false
-        viewModelScope.launch {
-            try {
-                container.rules.delete(f.id)
-                container.removeRuleThrottle(f.id)
-                onDone()
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                Log.w(TAG, "Deleting rule failed: ${e.javaClass.simpleName}")
-                _deleteFailed.value = true
-            } finally {
-                _saving.value = false
-            }
-        }
+        if (f.id == 0L || _status.value.saving) return
+        _status.update { it.copy(saving = true, saveFailed = false, deleteFailed = false) }
+        launchLogged(TAG, "Deleting rule", onError = { _status.update { it.copy(deleteFailed = true) } }) {
+            container.rules.delete(f.id)
+            container.removeRuleThrottle(f.id)
+            onDone()
+        }.invokeOnCompletion { _status.update { it.copy(saving = false) } }
     }
 
     /** Evaluates the current draft rule against recent history using isolated engines. */
     fun runDryRun() {
         val f = _form.value ?: return
-        if (_dryRunning.value) return
-        _dryRunning.value = true
-        viewModelScope.launch {
-            try {
-                val result = withContext(Dispatchers.Default) {
-                    val history = container.history.observe(null, null, DRY_RUN_HISTORY_LIMIT).first().asReversed()
-                    val existingRules = container.rules.rules.first()
-                    val draftRule = f.toRule().copy(id = if (f.id != 0L) f.id else -1L, enabled = true)
-                    val draftRules = if (f.id != 0L && existingRules.any { it.id == f.id }) {
-                        existingRules.map { if (it.id == f.id) draftRule else it }
-                    } else {
-                        existingRules + draftRule
-                    }
-                    var currentTime = 0L
-                    val baselineEngine = RuleEngine(container.matcher, ThrottleTracker { currentTime })
-                    val draftEngine = RuleEngine(container.matcher, ThrottleTracker { currentTime })
-                    val zone = ZoneId.systemDefault()
-                    var matchedCount = 0
-                    var changedCount = 0
-                    val collected = ArrayList<DryRunItem>()
-                    for (record in history) {
-                        currentTime = record.snapshot.postedAt
-                        val now = Instant.ofEpochMilli(currentTime).atZone(zone)
-                        val oldDecision = baselineEngine.evaluate(record.snapshot, existingRules, now)
-                        val newDecision = draftEngine.evaluate(record.snapshot, draftRules, now)
-                        val matched = draftRule.id in newDecision.matchedRuleIds ||
-                            container.matcher.matches(draftRule, record.snapshot, now)
-                        val changed = oldDecision.kind != newDecision.kind
-                        if (matched) matchedCount++
-                        if (changed) changedCount++
-                        if (matched || changed) {
-                            collected.add(DryRunItem(record, oldDecision.kind, newDecision.kind, changed))
-                        }
-                    }
-                    DryRunResult(
-                        totalChecked = history.size,
-                        matchedCount = matchedCount,
-                        changedCount = changedCount,
-                        items = collected.asReversed().take(DRY_RUN_DISPLAY_LIMIT),
-                    )
+        if (_status.value.dryRunning) return
+        _status.update { it.copy(dryRunning = true) }
+        launchLogged(TAG, "Dry run") {
+            val result = withContext(Dispatchers.Default) {
+                val history = container.history.observe(null, null, DRY_RUN_HISTORY_LIMIT).first().asReversed()
+                val existingRules = container.rules.rules.first()
+                val draftRule = f.toRule().copy(id = if (f.id != 0L) f.id else -1L, enabled = true)
+                val draftRules = if (f.id != 0L && existingRules.any { it.id == f.id }) {
+                    existingRules.map { if (it.id == f.id) draftRule else it }
+                } else {
+                    existingRules + draftRule
                 }
-                _dryRun.value = result
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                Log.w(TAG, "Dry run failed: ${e.javaClass.simpleName}")
-            } finally {
-                _dryRunning.value = false
+                var currentTime = 0L
+                val baselineEngine = RuleEngine(container.matcher, ThrottleTracker { currentTime })
+                val draftEngine = RuleEngine(container.matcher, ThrottleTracker { currentTime })
+                val zone = ZoneId.systemDefault()
+                var matchedCount = 0
+                var changedCount = 0
+                val collected = ArrayList<DryRunItem>()
+                for (record in history) {
+                    currentTime = record.snapshot.postedAt
+                    val now = Instant.ofEpochMilli(currentTime).atZone(zone)
+                    val oldDecision = baselineEngine.evaluate(record.snapshot, existingRules, now)
+                    val newDecision = draftEngine.evaluate(record.snapshot, draftRules, now)
+                    val matched = draftRule.id in newDecision.matchedRuleIds ||
+                        container.matcher.matches(draftRule, record.snapshot, now)
+                    val changed = oldDecision.kind != newDecision.kind
+                    if (matched) matchedCount++
+                    if (changed) changedCount++
+                    if (matched || changed) {
+                        collected.add(DryRunItem(record, oldDecision.kind, newDecision.kind, changed))
+                    }
+                }
+                DryRunResult(
+                    totalChecked = history.size,
+                    matchedCount = matchedCount,
+                    changedCount = changedCount,
+                    items = collected.asReversed().take(DRY_RUN_DISPLAY_LIMIT),
+                )
             }
-        }
+            _status.update { it.copy(dryRun = result) }
+        }.invokeOnCompletion { _status.update { it.copy(dryRunning = false) } }
     }
 
     fun clearDryRun() {
-        _dryRun.value = null
-    }
-
-    @Suppress("DEPRECATION")
-    private fun loadInstalledApps(): List<AppEntry> = try {
-        val pm = app.packageManager
-        val collator = Collator.getInstance()
-        pm.getInstalledApplications(0)
-            .map { AppEntry(it.packageName, pm.getApplicationLabel(it).toString().ifBlank { it.packageName }) }
-            .sortedWith { a, b -> collator.compare(a.label, b.label) }
-    } catch (e: CancellationException) {
-        throw e
-    } catch (e: Exception) {
-        Log.w(TAG, "Listing apps failed: ${e.javaClass.simpleName}")
-        emptyList()
+        _status.update { it.copy(dryRun = null) }
     }
 
     private companion object {

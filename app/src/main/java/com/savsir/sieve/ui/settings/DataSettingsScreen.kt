@@ -9,7 +9,6 @@ import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material.icons.filled.FileDownload
 import androidx.compose.material.icons.filled.FileUpload
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -22,6 +21,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.savsir.sieve.R
+import com.savsir.sieve.ui.components.ConfirmDialog
 import com.savsir.sieve.ui.components.ConnectedChoiceRow
 import com.savsir.sieve.ui.components.SectionHeader
 import com.savsir.sieve.ui.components.SegmentCard
@@ -44,23 +44,12 @@ fun DataSettingsScreen(viewModel: SettingsViewModel, onBack: () -> Unit) {
     ) { uri -> if (uri != null) viewModel.import(uri) }
 
     if (confirmClearHistory) {
-        AlertDialog(
-            onDismissRequest = { confirmClearHistory = false },
-            title = { Text(stringResource(R.string.settings_clear_history_confirm_title)) },
-            text = { Text(stringResource(R.string.settings_clear_history_confirm_body)) },
-            confirmButton = {
-                TextButton(onClick = {
-                    confirmClearHistory = false
-                    viewModel.clearHistory()
-                }) {
-                    Text(stringResource(R.string.rules_delete), color = MaterialTheme.colorScheme.error)
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { confirmClearHistory = false }) {
-                    Text(stringResource(R.string.rule_time_cancel))
-                }
-            },
+        ConfirmDialog(
+            title = R.string.settings_clear_history_confirm_title,
+            message = R.string.settings_clear_history_confirm_body,
+            confirmLabel = R.string.rules_delete,
+            onConfirm = viewModel::clearHistory,
+            onDismiss = { confirmClearHistory = false },
         )
     }
 

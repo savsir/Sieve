@@ -1,14 +1,13 @@
 package com.savsir.sieve.ui.onboarding
 
 import android.app.Application
-import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.savsir.sieve.core.model.Rule
 import com.savsir.sieve.core.presets.PresetCatalog
 import com.savsir.sieve.data.AppContainer
 import com.savsir.sieve.notify.ChannelManager
-import kotlin.coroutines.cancellation.CancellationException
+import com.savsir.sieve.ui.launchLogged
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -58,14 +57,8 @@ class OnboardingViewModel(
         _state.update { it.copy(permissions = fresh) }
         if (fresh.dndGranted && before != null && !before.dndGranted) {
             // The critical channel may need recreating now that it can bypass DND.
-            viewModelScope.launch {
-                try {
-                    channels.ensureChannels()
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: Exception) {
-                    Log.w(TAG, "ensureChannels failed: ${e.javaClass.simpleName}")
-                }
+            launchLogged(TAG, "ensureChannels") {
+                channels.ensureChannels()
             }
         }
     }
@@ -106,19 +99,12 @@ class OnboardingViewModel(
     fun installPresets() {
         val st = _state.value
         val chosen = st.presets.filter { it.key in st.selected }.map { it.rule }
-        viewModelScope.launch {
-            try {
-                // A preset the user has since edited is still installed; do not add the default next to it.
-                val installed = container.rules.rules.first().mapNotNull { it.presetId }.toSet()
-                container.rules.importRules(chosen.filter { it.presetId !in installed })
-                container.settings.update { it.copy(presetsInstalled = true) }
-                _state.update { it.copy(presetsError = false) }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                Log.w(TAG, "Installing presets failed: ${e.javaClass.simpleName}")
-                _state.update { it.copy(presetsError = true) }
-            }
+        launchLogged(TAG, "Installing presets", onError = { _state.update { it.copy(presetsError = true) } }) {
+            // A preset the user has since edited is still installed; do not add the default next to it.
+            val installed = container.rules.rules.first().mapNotNull { it.presetId }.toSet()
+            container.rules.importRules(chosen.filter { it.presetId !in installed })
+            container.settings.update { it.copy(presetsInstalled = true) }
+            _state.update { it.copy(presetsError = false) }
         }
     }
 

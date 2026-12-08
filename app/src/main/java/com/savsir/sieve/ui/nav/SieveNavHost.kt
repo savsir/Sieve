@@ -46,7 +46,10 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.IntOffset
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelStoreOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
@@ -174,17 +177,34 @@ private fun AnimatedVisibilityScope.DetailScreen(content: @Composable () -> Unit
     }
 }
 
+/** A view model built from the app's [SieveApp.container], scoped to [owner] (by default the current destination). */
+@Composable
+private inline fun <reified VM : ViewModel> sieveViewModel(
+    owner: ViewModelStoreOwner = checkNotNull(LocalViewModelStoreOwner.current) { "No ViewModelStoreOwner" },
+    crossinline create: (SieveApp) -> VM,
+): VM {
+    val app = LocalContext.current.applicationContext as SieveApp
+    return viewModel(viewModelStoreOwner = owner, factory = viewModelFactory { initializer { create(app) } })
+}
+
+/** Switches to a bottom-bar tab, keeping each tab's own back stack. */
+private fun NavController.navigateToTab(route: Route) = navigate(route) {
+    popUpTo<Route.Home> { saveState = true }
+    launchSingleTop = true
+    restoreState = true
+}
+
+/** Opens [route] unless it is already on top, so a double tap does not stack it twice. */
+private fun NavController.open(route: Route) = navigate(route) { launchSingleTop = true }
+
 /**
  * The settings tab's view model, shared with the pages below it, so leaving a page does not cancel a running export
  * or import.
  */
 @Composable
-private fun settingsViewModel(navController: NavController, entry: NavBackStackEntry, app: SieveApp): SettingsViewModel {
+private fun settingsViewModel(navController: NavController, entry: NavBackStackEntry): SettingsViewModel {
     val owner = remember(entry) { navController.getBackStackEntry<Route.Settings>() }
-    return viewModel(
-        viewModelStoreOwner = owner,
-        factory = viewModelFactory { initializer { SettingsViewModel(app.container, app) } },
-    )
+    return sieveViewModel(owner) { SettingsViewModel(it.container, it) }
 }
 
 @Composable
@@ -206,11 +226,7 @@ fun SieveNavHost() {
     val pendingHistoryFilter by app.container.pendingHistoryFilter.collectAsStateWithLifecycle()
     LaunchedEffect(pendingHistoryFilter, done) {
         if (pendingHistoryFilter != null && done && navController.currentDestination?.hasRoute<Route.History>() != true) {
-            navController.navigate(Route.History) {
-                popUpTo<Route.Home> { saveState = true }
-                launchSingleTop = true
-                restoreState = true
-            }
+            navController.navigateToTab(Route.History)
         }
     }
     val backStackEntry by navController.currentBackStackEntryAsState()
@@ -231,13 +247,7 @@ fun SieveNavHost() {
                         val selected = destination.hierarchy.any { it.hasRoute(t.routeClass) }
                         ShortNavigationBarItem(
                             selected = selected,
-                            onClick = {
-                                navController.navigate(t.route) {
-                                    popUpTo<Route.Home> { saveState = true }
-                                    launchSingleTop = true
-                                    restoreState = true
-                                }
-                            },
+                            onClick = { navController.navigateToTab(t.route) },
                             icon = { Icon(if (selected) t.selectedIcon else t.icon, contentDescription = null) },
                             label = { Text(stringResource(t.label)) },
                         )
@@ -264,9 +274,7 @@ fun SieveNavHost() {
             },
         ) {
             composable<Route.Onboarding> {
-                val vm: OnboardingViewModel = viewModel(
-                    factory = viewModelFactory { initializer { OnboardingViewModel(app.container, app) } },
-                )
+                val vm = sieveViewModel { OnboardingViewModel(it.container, it) }
                 OnboardingScreen(
                     viewModel = vm,
                     onFinished = {
@@ -282,9 +290,7 @@ fun SieveNavHost() {
                 )
             }
             composable<Route.Home> {
-                val vm: HomeViewModel = viewModel(
-                    factory = viewModelFactory { initializer { HomeViewModel(app.container, app) } },
-                )
+                val vm = sieveViewModel { HomeViewModel(it.container, it) }
                 HomeScreen(
                     viewModel = vm,
                     onQuietApp = { pkg, ruleName ->
@@ -294,18 +300,12 @@ fun SieveNavHost() {
                     },
                     onOpenHistory = { kind ->
                         app.container.pendingHistoryFilter.value = kind
-                        navController.navigate(Route.History) {
-                            popUpTo<Route.Home> { saveState = true }
-                            launchSingleTop = true
-                            restoreState = true
-                        }
+                        navController.navigateToTab(Route.History)
                     },
                 )
             }
             composable<Route.History> {
-                val vm: HistoryViewModel = viewModel(
-                    factory = viewModelFactory { initializer { HistoryViewModel(app.container, app) } },
-                )
+                val vm = sieveViewModel { HistoryViewModel(it.container, it) }
                 HistoryScreen(
                     viewModel = vm,
                     onCreateRule = { r ->
@@ -320,24 +320,20 @@ fun SieveNavHost() {
                             )
                         )
                     },
-                    onEditRule = { id -> navController.navigate(Route.RuleEdit(id)) { launchSingleTop = true } },
+                    onEditRule = { id -> navController.open(Route.RuleEdit(id)) },
                 )
             }
             composable<Route.Rules> {
-                val vm: RulesViewModel = viewModel(
-                    factory = viewModelFactory { initializer { RulesViewModel(app.container, app) } },
-                )
+                val vm = sieveViewModel { RulesViewModel(it.container, it) }
                 RulesScreen(
                     viewModel = vm,
                     onAdd = { navController.navigate(Route.RuleEdit(0)) },
                     onEdit = { id -> navController.navigate(Route.RuleEdit(id)) },
-                    onOpenPresets = { navController.navigate(Route.PresetRules) { launchSingleTop = true } },
+                    onOpenPresets = { navController.open(Route.PresetRules) },
                 )
             }
             composable<Route.PresetRules> {
-                val vm: RulesViewModel = viewModel(
-                    factory = viewModelFactory { initializer { RulesViewModel(app.container, app) } },
-                )
+                val vm = sieveViewModel { RulesViewModel(it.container, it) }
                 DetailScreen {
                     PresetRulesScreen(
                         viewModel = vm,
@@ -350,19 +346,9 @@ fun SieveNavHost() {
                 typeMap = mapOf(typeOf<RulePrefill?>() to RulePrefillNavType),
             ) { entry ->
                 val route = entry.toRoute<Route.RuleEdit>()
-                val vm: RuleEditViewModel = viewModel(
-                    factory = viewModelFactory {
-                        initializer {
-                            RuleEditViewModel(
-                                app.container,
-                                app,
-                                route.id,
-                                route.prefill,
-                                duplicateFromId = route.duplicateFromId,
-                            )
-                        }
-                    },
-                )
+                val vm = sieveViewModel {
+                    RuleEditViewModel(it.container, it, route.id, route.prefill, duplicateFromId = route.duplicateFromId)
+                }
                 DetailScreen {
                     RuleEditScreen(
                         viewModel = vm,
@@ -372,62 +358,56 @@ fun SieveNavHost() {
                 }
             }
             composable<Route.Settings> {
-                val vm: SettingsViewModel = viewModel(
-                    factory = viewModelFactory { initializer { SettingsViewModel(app.container, app) } },
-                )
-                fun open(route: Route) = navController.navigate(route) { launchSingleTop = true }
+                val vm = sieveViewModel { SettingsViewModel(it.container, it) }
                 SettingsScreen(
                     viewModel = vm,
-                    onOpenLevels = { open(Route.LevelSettings) },
-                    onOpenApps = { open(Route.Apps) },
-                    onOpenSensitiveAccess = { open(Route.SensitiveAccess) },
-                    onOpenBackground = { open(Route.Background) },
-                    onOpenData = { open(Route.DataSettings) },
-                    onOpenAbout = { open(Route.About) },
-                    onRerunOnboarding = { open(Route.Onboarding) },
-                    onOpenDigest = { open(Route.DigestSettings) },
+                    onOpenLevels = { navController.open(Route.LevelSettings) },
+                    onOpenApps = { navController.open(Route.Apps) },
+                    onOpenSensitiveAccess = { navController.open(Route.SensitiveAccess) },
+                    onOpenBackground = { navController.open(Route.Background) },
+                    onOpenData = { navController.open(Route.DataSettings) },
+                    onOpenAbout = { navController.open(Route.About) },
+                    onRerunOnboarding = { navController.open(Route.Onboarding) },
+                    onOpenDigest = { navController.open(Route.DigestSettings) },
                 )
             }
             composable<Route.LevelSettings> { entry ->
-                val vm = settingsViewModel(navController, entry, app)
+                val vm = settingsViewModel(navController, entry)
                 DetailScreen { LevelSettingsScreen(viewModel = vm, onBack = { navController.popBackStack() }) }
             }
             composable<Route.DigestSettings> { entry ->
-                val vm = settingsViewModel(navController, entry, app)
+                val vm = settingsViewModel(navController, entry)
                 DetailScreen { DigestSettingsScreen(viewModel = vm, onBack = { navController.popBackStack() }) }
             }
             composable<Route.Apps> { entry ->
-                val vm = settingsViewModel(navController, entry, app)
-                fun open(route: Route) = navController.navigate(route) { launchSingleTop = true }
+                val vm = settingsViewModel(navController, entry)
                 DetailScreen {
                     AppsScreen(
                         viewModel = vm,
                         onBack = { navController.popBackStack() },
-                        onOpenUnmonitored = { open(Route.UnmonitoredApps) },
-                        onOpenIgnored = { open(Route.IgnoredApps) },
+                        onOpenUnmonitored = { navController.open(Route.UnmonitoredApps) },
+                        onOpenIgnored = { navController.open(Route.IgnoredApps) },
                     )
                 }
             }
             composable<Route.IgnoredApps> { entry ->
-                val vm = settingsViewModel(navController, entry, app)
+                val vm = settingsViewModel(navController, entry)
                 DetailScreen { IgnoredAppsScreen(viewModel = vm, onBack = { navController.popBackStack() }) }
             }
             composable<Route.SensitiveAccess> { entry ->
-                val vm = settingsViewModel(navController, entry, app)
+                val vm = settingsViewModel(navController, entry)
                 DetailScreen { SensitiveAccessScreen(viewModel = vm, onBack = { navController.popBackStack() }) }
             }
             composable<Route.Background> { entry ->
-                val vm = settingsViewModel(navController, entry, app)
+                val vm = settingsViewModel(navController, entry)
                 DetailScreen { BackgroundScreen(viewModel = vm, onBack = { navController.popBackStack() }) }
             }
             composable<Route.DataSettings> { entry ->
-                val vm = settingsViewModel(navController, entry, app)
+                val vm = settingsViewModel(navController, entry)
                 DetailScreen { DataSettingsScreen(viewModel = vm, onBack = { navController.popBackStack() }) }
             }
             composable<Route.UnmonitoredApps> {
-                val vm: UnmonitoredAppsViewModel = viewModel(
-                    factory = viewModelFactory { initializer { UnmonitoredAppsViewModel(app.container, app) } },
-                )
+                val vm = sieveViewModel { UnmonitoredAppsViewModel(it.container, it) }
                 DetailScreen { UnmonitoredAppsScreen(viewModel = vm, onBack = { navController.popBackStack() }) }
             }
             composable<Route.About> {

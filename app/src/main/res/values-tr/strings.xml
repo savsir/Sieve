@@ -221,6 +221,9 @@
     <string name="rule_cond_exclude_desc">Başlıkta veya metinde geçerse kural eşleşmez.</string>
     <string name="rule_mode_contains">İçerir</string>
     <string name="rule_mode_regex">Regex</string>
+    <string name="rule_layout_advanced">Başlık, metin ve gönderen ayrı ayrı</string>
+    <string name="rule_layout_simple">Tek arama kutusuna dön</string>
+    <string name="rule_layout_simple_unavailable">Geri dönmek için yalnızca arama kutusunu ya da başlık, metin ve gönderenden yalnızca birini kullan; arama ve hariç tutmada aynı modu seç.</string>
     <string name="rule_requires_amount">Tutar içerir</string>
     <string name="rule_requires_redacted">İçerik gizli</string>
     <string name="rule_time_window">Zaman aralığı</string>

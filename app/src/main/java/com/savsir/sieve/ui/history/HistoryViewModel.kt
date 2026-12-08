@@ -1,7 +1,6 @@
 package com.savsir.sieve.ui.history
 
 import android.app.Application
-import android.util.Log
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -23,11 +22,11 @@ import com.savsir.sieve.data.AppContainer
 import com.savsir.sieve.data.history.HistoryRecord
 import com.savsir.sieve.data.history.HistoryRepository
 import com.savsir.sieve.service.AppInfoCache
+import com.savsir.sieve.ui.launchLogged
 import java.text.Collator
 import java.time.Instant
 import java.time.ZoneId
 import java.time.ZonedDateTime
-import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.channels.Channel
@@ -43,7 +42,6 @@ import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
-import kotlinx.coroutines.launch
 
 data class HistoryUiState(
     val loaded: Boolean = false,
@@ -162,38 +160,26 @@ class HistoryViewModel(
 
     fun markFeedback(record: HistoryRecord, important: Boolean) {
         if (record.feedback == important) return
-        viewModelScope.launch {
-            try {
-                container.history.setFeedback(record.id, important)
-                if (important && record.decision == DecisionKind.PASSED) {
-                    _suggestRule.send(record)
-                } else if (!important && record.decision == DecisionKind.PRIORITIZED) {
-                    val rulesById = container.rules.rules.first().associateBy { it.id }
-                    val prioritizeRule = record.matchedRuleIds
-                        .asSequence()
-                        .mapNotNull { rulesById[it] }
-                        .firstOrNull { it.action == RuleAction.PRIORITIZE }
-                    if (prioritizeRule != null) {
-                        _suggestEditRule.send(prioritizeRule.id)
-                    }
+        launchLogged(TAG, "Recording feedback") {
+            container.history.setFeedback(record.id, important)
+            if (important && record.decision == DecisionKind.PASSED) {
+                _suggestRule.send(record)
+            } else if (!important && record.decision == DecisionKind.PRIORITIZED) {
+                val rulesById = container.rules.rules.first().associateBy { it.id }
+                val prioritizeRule = record.matchedRuleIds
+                    .asSequence()
+                    .mapNotNull { rulesById[it] }
+                    .firstOrNull { it.action == RuleAction.PRIORITIZE }
+                if (prioritizeRule != null) {
+                    _suggestEditRule.send(prioritizeRule.id)
                 }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                Log.w(TAG, "Recording feedback failed: ${e.javaClass.simpleName}")
             }
         }
     }
 
     fun deleteRecord(id: Long) {
-        viewModelScope.launch {
-            try {
-                container.history.deleteById(id)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                Log.w(TAG, "Deleting history record failed: ${e.javaClass.simpleName}")
-            }
+        launchLogged(TAG, "Deleting history record") {
+            container.history.deleteById(id)
         }
     }
 
