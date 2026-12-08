@@ -31,54 +31,53 @@ class RuleFormTest {
     @Test
     fun emptyNameRejected() {
         val errors = valid().copy(name = "   ").validate(matcher)
-        assertTrue(RuleFormError.NAME_EMPTY in errors)
+        assertTrue(RuleFormError.NameEmpty in errors)
     }
 
     @Test
     fun prioritizeNeedsLevel() {
         val errors = valid().copy(level = null).validate(matcher)
-        assertTrue(RuleFormError.LEVEL_REQUIRED in errors)
-        assertFalse(RuleFormError.LEVEL_REQUIRED in valid().copy(action = RuleAction.BLOCK, level = null).validate(matcher))
+        assertTrue(RuleFormError.LevelRequired in errors)
+        assertFalse(RuleFormError.LevelRequired in valid().copy(action = RuleAction.BLOCK, level = null).validate(matcher))
     }
 
     @Test
     fun throttleNeedsWindow() {
         val base = valid().copy(action = RuleAction.THROTTLE, level = null)
-        assertTrue(RuleFormError.THROTTLE_WINDOW_REQUIRED in base.copy(throttleMinutes = "").validate(matcher))
-        assertTrue(RuleFormError.THROTTLE_WINDOW_REQUIRED in base.copy(throttleMinutes = "0").validate(matcher))
+        assertTrue(RuleFormError.ThrottleWindowRequired in base.copy(throttleMinutes = "").validate(matcher))
+        assertTrue(RuleFormError.ThrottleWindowRequired in base.copy(throttleMinutes = "0").validate(matcher))
         assertTrue(base.copy(throttleMinutes = "15").validate(matcher).isEmpty())
         assertEquals(15 * 60_000L, base.copy(throttleMinutes = "15").toRule().throttleWindowMs)
     }
 
     @Test
     fun invalidRegexReported() {
+        val bad = mapOf(
+            ConditionSlot.ANY_TEXT to "[",
+            ConditionSlot.TITLE to "([",
+            ConditionSlot.TEXT to "(",
+            ConditionSlot.SENDER to "*a",
+            ConditionSlot.EXCLUDE to "(?",
+        )
         val errors = valid().copy(
-            anyTextMode = MatchMode.REGEX, anyTextPattern = "[",
-            titleMode = MatchMode.REGEX, titlePattern = "([",
-            textMode = MatchMode.REGEX, textPattern = "(",
-            senderMode = MatchMode.REGEX, senderPattern = "*a",
-            excludeMode = MatchMode.REGEX, excludePattern = "(?",
+            conditions = bad.mapValues { (_, p) -> ConditionInput(MatchMode.REGEX, p) },
         ).validate(matcher)
-        assertTrue(RuleFormError.INVALID_ANY_TEXT_REGEX in errors)
-        assertTrue(RuleFormError.INVALID_TITLE_REGEX in errors)
-        assertTrue(RuleFormError.INVALID_TEXT_REGEX in errors)
-        assertTrue(RuleFormError.INVALID_SENDER_REGEX in errors)
-        assertTrue(RuleFormError.INVALID_EXCLUDE_REGEX in errors)
+        ConditionSlot.entries.forEach { assertTrue(RuleFormError.InvalidRegex(it) in errors) }
         // The same pattern in CONTAINS mode is plain text.
-        assertTrue(valid().copy(titleMode = MatchMode.CONTAINS, titlePattern = "([").validate(matcher).isEmpty())
-        assertTrue(valid().copy(anyTextMode = MatchMode.CONTAINS, anyTextPattern = "[").validate(matcher).isEmpty())
-        assertTrue(valid().copy(excludeMode = MatchMode.CONTAINS, excludePattern = "(?").validate(matcher).isEmpty())
+        bad.forEach { (slot, p) ->
+            assertTrue(valid().withCondition(slot) { ConditionInput(MatchMode.CONTAINS, p) }.validate(matcher).isEmpty())
+        }
     }
 
     @Test
     fun noConditionRejected() {
         val none = valid().copy(packages = emptySet())
-        assertEquals(listOf(RuleFormError.NO_CONDITION), none.validate(matcher))
-        assertEquals(listOf(RuleFormError.NO_CONDITION), none.copy(excludePattern = "promo").validate(matcher))
-        assertTrue(none.copy(anyTextPattern = "urgent").validate(matcher).isEmpty())
+        assertEquals(listOf(RuleFormError.NoCondition), none.validate(matcher))
+        assertEquals(listOf(RuleFormError.NoCondition), none.withCondition(ConditionSlot.EXCLUDE) { it.copy(pattern = "promo") }.validate(matcher))
+        assertTrue(none.withCondition(ConditionSlot.ANY_TEXT) { it.copy(pattern = "urgent") }.validate(matcher).isEmpty())
         assertTrue(none.copy(requiresAmount = true).validate(matcher).isEmpty())
         assertTrue(none.copy(timeEnabled = true).validate(matcher).isEmpty())
-        assertTrue(none.copy(senderPattern = "x").validate(matcher).isEmpty())
+        assertTrue(none.withCondition(ConditionSlot.SENDER) { it.copy(pattern = "x") }.validate(matcher).isEmpty())
     }
 
     @Test
@@ -93,7 +92,7 @@ class RuleFormTest {
         assertEquals(sender, RuleForm.from(sender).toRule())
         assertFalse(RuleForm.from(sender).advanced)
 
-        val form = valid().copy(anyTextPattern = "acil")
+        val form = valid().withCondition(ConditionSlot.ANY_TEXT) { it.copy(pattern = "acil") }
         assertEquals(null, form.toRule().anyText!!.fields)
         assertEquals(
             setOf(TextField.TITLE),
@@ -148,7 +147,7 @@ class RuleFormTest {
         val rule = Rule(name = "r", action = RuleAction.BLOCK, sender = TextCondition(MatchMode.CONTAINS, "anne"))
         val form = RuleForm.from(rule)
         assertFalse(form.advanced)
-        assertEquals("anne", form.anyTextPattern)
+        assertEquals("anne", form[ConditionSlot.ANY_TEXT].pattern)
         assertEquals(setOf(TextField.SENDER), form.anyTextFields)
         assertEquals(null, form.toRule().sender)
         assertEquals(TextCondition(MatchMode.CONTAINS, "anne", setOf(TextField.SENDER)), form.toRule().anyText)

@@ -42,17 +42,47 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-enum class RuleFormError {
-    NAME_EMPTY,
-    LEVEL_REQUIRED,
-    THROTTLE_WINDOW_REQUIRED,
-    INVALID_ANY_TEXT_REGEX,
-    INVALID_TITLE_REGEX,
-    INVALID_TEXT_REGEX,
-    INVALID_SENDER_REGEX,
-    INVALID_EXCLUDE_REGEX,
-    NO_CONDITION,
-    ALLOWLIST_APPS_REQUIRED,
+sealed interface RuleFormError {
+    data object NameEmpty : RuleFormError
+    data object LevelRequired : RuleFormError
+    data object ThrottleWindowRequired : RuleFormError
+    data object NoCondition : RuleFormError
+    data object AllowlistAppsRequired : RuleFormError
+
+    /** The pattern in [slot] is in regex mode and does not compile. */
+    data class InvalidRegex(val slot: ConditionSlot) : RuleFormError
+}
+
+/** One text condition of a [Rule], with how to read it from and write it into the rule. */
+enum class ConditionSlot(
+    internal val read: (Rule) -> TextCondition?,
+    internal val write: (Rule, TextCondition?) -> Rule,
+    /** False for a slot that only narrows a match, so it does not make a rule on its own. */
+    val standsAlone: Boolean = true,
+) {
+    ANY_TEXT({ it.anyText }, { r, c -> r.copy(anyText = c) }),
+    TITLE({ it.title }, { r, c -> r.copy(title = c) }),
+    TEXT({ it.text }, { r, c -> r.copy(text = c) }),
+    SENDER({ it.sender }, { r, c -> r.copy(sender = c) }),
+    EXCLUDE({ it.exclude }, { r, c -> r.copy(exclude = c) }, standsAlone = false),
+}
+
+/** Editable mirror of a [TextCondition]; a blank pattern means no condition. */
+data class ConditionInput(
+    val mode: MatchMode = MatchMode.CONTAINS,
+    val pattern: String = "",
+) {
+    val regex: Boolean get() = mode == MatchMode.REGEX
+
+    fun hasRegexError(matcher: ConditionMatcher): Boolean =
+        regex && pattern.isNotBlank() && matcher.regexError(pattern) != null
+
+    fun toCondition(): TextCondition? = if (pattern.isBlank()) null else TextCondition(mode, pattern)
+
+    companion object {
+        fun from(condition: TextCondition?) =
+            ConditionInput(condition?.mode ?: MatchMode.CONTAINS, condition?.pattern.orEmpty())
+    }
 }
 
 /** Editable mirror of [Rule]: strings and booleans only. */
@@ -61,23 +91,15 @@ data class RuleForm(
     val name: String = "",
     val enabled: Boolean = true,
     val packages: Set<String> = emptySet(),
-    val anyTextMode: MatchMode = MatchMode.CONTAINS,
-    val anyTextPattern: String = "",
-    /** Where [anyTextPattern] is searched; never empty. */
+    /** Text conditions by slot; a missing slot reads as an empty [ConditionInput]. */
+    val conditions: Map<ConditionSlot, ConditionInput> = emptyMap(),
+    /** Where the [ConditionSlot.ANY_TEXT] pattern is searched; never empty. */
     val anyTextFields: Set<TextField> = TextCondition.DEFAULT_FIELDS,
     /**
      * Shows the separate title, text and sender fields and a regex switch per field. Only set for a
      * rule the single search box cannot show: one using those fields, or mixing regex and plain text.
      */
     val advanced: Boolean = false,
-    val titleMode: MatchMode = MatchMode.CONTAINS,
-    val titlePattern: String = "",
-    val textMode: MatchMode = MatchMode.CONTAINS,
-    val textPattern: String = "",
-    val senderMode: MatchMode = MatchMode.CONTAINS,
-    val senderPattern: String = "",
-    val excludeMode: MatchMode = MatchMode.CONTAINS,
-    val excludePattern: String = "",
     val requiresAmount: Boolean = false,
     /** Minimum amount in whole units, as typed; blank or zero means any amount. */
     val minAmount: String = "",
@@ -96,49 +118,45 @@ data class RuleForm(
     val hitCount: Long = 0,
     val lastHitAt: Long? = null,
 ) {
+    operator fun get(slot: ConditionSlot): ConditionInput = conditions[slot] ?: ConditionInput()
+
+    /** This form with the condition in [slot] replaced by [transform] of it. */
+    fun withCondition(slot: ConditionSlot, transform: (ConditionInput) -> ConditionInput): RuleForm =
+        copy(conditions = conditions + (slot to transform(this[slot])))
+
     fun validate(matcher: ConditionMatcher): List<RuleFormError> {
         val errors = mutableListOf<RuleFormError>()
-        if (name.isBlank()) errors += RuleFormError.NAME_EMPTY
-        if (action == RuleAction.PRIORITIZE && level == null) errors += RuleFormError.LEVEL_REQUIRED
-        if (action == RuleAction.ALLOWLIST && packages.isEmpty()) errors += RuleFormError.ALLOWLIST_APPS_REQUIRED
+        if (name.isBlank()) errors += RuleFormError.NameEmpty
+        if (action == RuleAction.PRIORITIZE && level == null) errors += RuleFormError.LevelRequired
+        if (action == RuleAction.ALLOWLIST && packages.isEmpty()) errors += RuleFormError.AllowlistAppsRequired
         if (action == RuleAction.THROTTLE) {
             val m = throttleMinutes.trim().toLongOrNull()
-            if (m == null || m !in 1..MAX_THROTTLE_MINUTES) errors += RuleFormError.THROTTLE_WINDOW_REQUIRED
+            if (m == null || m !in 1..MAX_THROTTLE_MINUTES) errors += RuleFormError.ThrottleWindowRequired
         }
-        fun bad(mode: MatchMode, pattern: String) =
-            mode == MatchMode.REGEX && pattern.isNotBlank() && matcher.regexError(pattern) != null
-        if (bad(anyTextMode, anyTextPattern)) errors += RuleFormError.INVALID_ANY_TEXT_REGEX
-        if (bad(titleMode, titlePattern)) errors += RuleFormError.INVALID_TITLE_REGEX
-        if (bad(textMode, textPattern)) errors += RuleFormError.INVALID_TEXT_REGEX
-        if (bad(senderMode, senderPattern)) errors += RuleFormError.INVALID_SENDER_REGEX
-        if (bad(excludeMode, excludePattern)) errors += RuleFormError.INVALID_EXCLUDE_REGEX
-        if (packages.isEmpty() && anyTextPattern.isBlank() && titlePattern.isBlank() &&
-            textPattern.isBlank() && senderPattern.isBlank() &&
-            !requiresAmount && !requiresRedacted && !timeEnabled
-        ) {
-            errors += RuleFormError.NO_CONDITION
+        ConditionSlot.entries.filter { this[it].hasRegexError(matcher) }
+            .mapTo(errors) { RuleFormError.InvalidRegex(it) }
+        val hasText = ConditionSlot.entries.any { it.standsAlone && this[it].pattern.isNotBlank() }
+        if (packages.isEmpty() && !hasText && !requiresAmount && !requiresRedacted && !timeEnabled) {
+            errors += RuleFormError.NoCondition
         }
         return errors
     }
 
     /** Regex mode of the single search box and its exclusion, in the simple layout. */
-    val regex: Boolean get() = anyTextMode == MatchMode.REGEX
+    val regex: Boolean get() = this[ConditionSlot.ANY_TEXT].regex
+
+    /** Sets the mode of the search box and its exclusion together, as the simple layout's switch does. */
+    fun withSharedMode(mode: MatchMode): RuleForm =
+        withCondition(ConditionSlot.ANY_TEXT) { it.copy(mode = mode) }.withCondition(ConditionSlot.EXCLUDE) { it.copy(mode = mode) }
 
     fun toRule(): Rule {
-        fun cond(mode: MatchMode, pattern: String) =
-            if (pattern.isBlank()) null else TextCondition(mode, pattern)
         val fields = anyTextFields.takeIf { it.isNotEmpty() && it != TextCondition.DEFAULT_FIELDS }
         val prioritize = action == RuleAction.PRIORITIZE
-        return Rule(
+        val base = Rule(
             id = id,
             name = name.trim(),
             enabled = enabled,
             packages = packages,
-            title = cond(titleMode, titlePattern),
-            text = cond(textMode, textPattern),
-            sender = cond(senderMode, senderPattern),
-            anyText = cond(anyTextMode, anyTextPattern)?.copy(fields = fields),
-            exclude = cond(excludeMode, excludePattern),
             requiresAmount = requiresAmount,
             minAmount = if (requiresAmount) minAmount.trim().toLongOrNull()?.takeIf { it > 0 } else null,
             requiresRedacted = requiresRedacted,
@@ -156,6 +174,8 @@ data class RuleForm(
             hitCount = hitCount,
             lastHitAt = lastHitAt,
         )
+        val withConditions = ConditionSlot.entries.fold(base) { rule, slot -> slot.write(rule, this[slot].toCondition()) }
+        return withConditions.copy(anyText = withConditions.anyText?.copy(fields = fields))
     }
 
     companion object {
@@ -181,23 +201,20 @@ fun RuleForm.Companion.from(original: Rule): RuleForm = original.withSingleField
     name = rule.name,
     enabled = rule.enabled,
     packages = rule.packages,
-    // In the simple layout one regex switch covers both boxes, so an exclusion alone sets it too.
-    anyTextMode = rule.anyText?.takeIf { it.pattern.isNotBlank() }?.mode
-        ?: rule.exclude?.takeIf { it.pattern.isNotBlank() }?.mode
-        ?: MatchMode.CONTAINS,
-    anyTextPattern = rule.anyText?.pattern.orEmpty(),
+    conditions = ConditionSlot.entries.associateWith { ConditionInput.from(it.read(rule)) }
+        .let { c ->
+            // In the simple layout one regex switch covers both boxes, so either one alone sets it.
+            val any = rule.anyText?.takeIf { it.pattern.isNotBlank() }
+            val exclude = rule.exclude?.takeIf { it.pattern.isNotBlank() }
+            c + mapOf(
+                ConditionSlot.ANY_TEXT to c.getValue(ConditionSlot.ANY_TEXT)
+                    .copy(mode = (any ?: exclude)?.mode ?: MatchMode.CONTAINS),
+                ConditionSlot.EXCLUDE to c.getValue(ConditionSlot.EXCLUDE)
+                    .copy(mode = (exclude ?: any)?.mode ?: MatchMode.CONTAINS),
+            )
+        },
     anyTextFields = rule.anyText?.fields?.takeIf { it.isNotEmpty() } ?: TextCondition.DEFAULT_FIELDS,
     advanced = needsAdvanced(rule),
-    titleMode = rule.title?.mode ?: MatchMode.CONTAINS,
-    titlePattern = rule.title?.pattern.orEmpty(),
-    textMode = rule.text?.mode ?: MatchMode.CONTAINS,
-    textPattern = rule.text?.pattern.orEmpty(),
-    senderMode = rule.sender?.mode ?: MatchMode.CONTAINS,
-    senderPattern = rule.sender?.pattern.orEmpty(),
-    excludeMode = rule.exclude?.takeIf { it.pattern.isNotBlank() }?.mode
-        ?: rule.anyText?.takeIf { it.pattern.isNotBlank() }?.mode
-        ?: MatchMode.CONTAINS,
-    excludePattern = rule.exclude?.pattern.orEmpty(),
     requiresAmount = rule.requiresAmount,
     minAmount = rule.minAmount?.toString().orEmpty(),
     requiresRedacted = rule.requiresRedacted,
@@ -278,7 +295,7 @@ class RuleEditViewModel(
 
     /** Regex errors are always shown; the rest only after the first failed save. */
     val visibleErrors: StateFlow<Set<RuleFormError>> = combine(_errors, showAllErrors) { e, all ->
-        if (all) e else e.filter { it in REGEX_ERRORS }.toSet()
+        if (all) e else e.filter { it is RuleFormError.InvalidRegex }.toSet()
     }.stateIn(viewModelScope, SharingStarted.Eagerly, emptySet())
 
     private val _apps = MutableStateFlow<List<AppEntry>?>(null)
@@ -305,7 +322,7 @@ class RuleEditViewModel(
                 name = prefillName.orEmpty(),
                 action = if (prefillStack) RuleAction.STACK else RuleAction.PRIORITIZE,
                 packages = setOfNotNull(prefillPackage?.takeIf { it.isNotBlank() }),
-                anyTextPattern = (senderCond ?: titleCond).orEmpty(),
+                conditions = mapOf(ConditionSlot.ANY_TEXT to ConditionInput(pattern = (senderCond ?: titleCond).orEmpty())),
                 anyTextFields = when {
                     senderCond != null -> setOf(TextField.SENDER)
                     titleCond != null -> setOf(TextField.TITLE)
@@ -506,12 +523,5 @@ class RuleEditViewModel(
         const val DEBOUNCE_MS = 300L
         const val DRY_RUN_HISTORY_LIMIT = 1000
         const val DRY_RUN_DISPLAY_LIMIT = 100
-        val REGEX_ERRORS = setOf(
-            RuleFormError.INVALID_ANY_TEXT_REGEX,
-            RuleFormError.INVALID_TITLE_REGEX,
-            RuleFormError.INVALID_TEXT_REGEX,
-            RuleFormError.INVALID_SENDER_REGEX,
-            RuleFormError.INVALID_EXCLUDE_REGEX,
-        )
     }
 }
