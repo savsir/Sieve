@@ -121,7 +121,9 @@ class SieveListenerService : NotificationListenerService(), DecisionActions {
                     key = sbn.key,
                     packageName = pkg,
                     isOngoing = sbn.isOngoing,
-                    isGroupSummary = isGroupSummary(notification.flags, notification.group),
+                    isGroupSummary = isSkippableSummary(notification.flags, notification.group) {
+                        hasGroupChildren(sbn)
+                    },
                     contentHash = contentHash,
                 )
                 // The filter runs on meta first; extraction and label lookup happen only if it passes.
@@ -184,6 +186,21 @@ class SieveListenerService : NotificationListenerService(), DecisionActions {
             } catch (_: Exception) {
             }
         }
+    }
+
+    /**
+     * Whether [summary]'s group has another visible notification. Most apps post the children
+     * before the summary. If the shade cannot be read, assume children exist, as before.
+     */
+    private fun hasGroupChildren(summary: StatusBarNotification): Boolean = try {
+        activeNotifications?.any {
+            it.key != summary.key &&
+                it.packageName == summary.packageName &&
+                it.groupKey == summary.groupKey &&
+                !isGroupSummary(it.notification.flags, it.notification.group)
+        } ?: true
+    } catch (e: Exception) {
+        true
     }
 
     private fun readDefaultSmsPackage(): String? = try {

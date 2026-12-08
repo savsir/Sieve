@@ -17,6 +17,15 @@ data class IncomingMeta(
 fun isGroupSummary(flags: Int, group: String?): Boolean =
     group != null && (flags and Notification.FLAG_GROUP_SUMMARY) != 0
 
+/**
+ * Whether a posted notification should be skipped as a group summary: only if its group has at
+ * least one other visible notification. Some apps (e.g. Gemini scheduled actions, posted by the
+ * Google app) post a lone summary with no children; that summary is the only thing the user sees
+ * and must reach the rules. [hasChildren] is evaluated only for real summaries.
+ */
+fun isSkippableSummary(flags: Int, group: String?, hasChildren: () -> Boolean): Boolean =
+    isGroupSummary(flags, group) && hasChildren()
+
 enum class SkipReason { OWN, ONGOING, SUMMARY, UNMONITORED, DUPLICATE }
 
 /**

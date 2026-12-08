@@ -46,6 +46,10 @@ class IncomingFilterTest {
         assertTrue(isGroupSummary(summary, "messages"))
         assertFalse(isGroupSummary(summary, null))
         assertFalse(isGroupSummary(Notification.FLAG_AUTO_CANCEL, "messages"))
+        // A summary is skipped only when its group has a visible child.
+        assertTrue(isSkippableSummary(summary, "messages") { true })
+        assertFalse(isSkippableSummary(summary, "messages") { false })
+        assertFalse(isSkippableSummary(summary, null) { error("not called for a groupless notification") })
     }
 
     @Test
