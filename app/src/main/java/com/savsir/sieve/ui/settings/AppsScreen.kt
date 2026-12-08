@@ -16,21 +16,21 @@ fun AppsScreen(
     onOpenIgnored: () -> Unit,
 ) {
     SettingsPage(stringResource(R.string.settings_apps_title), viewModel, onBack) {
-        LinkItem(
-            icon = Icons.Filled.NotificationsOff,
-            title = stringResource(R.string.settings_unmonitored_title),
-            body = stringResource(R.string.settings_unmonitored_body),
-            index = 0,
-            count = 2,
-            onClick = onOpenUnmonitored,
-        )
-        LinkItem(
-            icon = Icons.Filled.PlaylistRemove,
-            title = stringResource(R.string.settings_ignored_title),
-            body = stringResource(R.string.settings_ignored_body),
-            index = 1,
-            count = 2,
-            onClick = onOpenIgnored,
+        LinkGroup(
+            listOf(
+                SettingsLink(
+                    icon = Icons.Filled.NotificationsOff,
+                    title = stringResource(R.string.settings_unmonitored_title),
+                    body = stringResource(R.string.settings_unmonitored_body),
+                    onClick = onOpenUnmonitored,
+                ),
+                SettingsLink(
+                    icon = Icons.Filled.PlaylistRemove,
+                    title = stringResource(R.string.settings_ignored_title),
+                    body = stringResource(R.string.settings_ignored_body),
+                    onClick = onOpenIgnored,
+                ),
+            ),
         )
     }
 }

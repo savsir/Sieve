@@ -81,82 +81,81 @@ fun SettingsScreen(
                 .padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap),
         ) {
-            val notificationItems = if (sensitiveAccess.needed) 4 else 3
             val digestTimesBody = (settings ?: Settings()).digestTimesMinutes
                 .joinToString(", ") { "%02d:%02d".format(it / 60, it % 60) }
             SectionHeader(stringResource(R.string.settings_group_notifications))
-            LinkItem(
-                icon = Icons.Filled.Palette,
-                title = stringResource(R.string.settings_levels_title),
-                body = stringResource(R.string.settings_levels_body),
-                index = 0,
-                count = notificationItems,
-                onClick = onOpenLevels,
+            LinkGroup(
+                buildList {
+                    add(
+                        SettingsLink(
+                            icon = Icons.Filled.Palette,
+                            title = stringResource(R.string.settings_levels_title),
+                            body = stringResource(R.string.settings_levels_body),
+                            onClick = onOpenLevels,
+                        ),
+                    )
+                    add(
+                        SettingsLink(
+                            icon = Icons.Filled.Schedule,
+                            title = stringResource(R.string.settings_digest_title),
+                            body = digestTimesBody,
+                            onClick = onOpenDigest,
+                        ),
+                    )
+                    add(
+                        SettingsLink(
+                            icon = Icons.Filled.Apps,
+                            title = stringResource(R.string.settings_apps_title),
+                            body = stringResource(R.string.settings_apps_body),
+                            onClick = onOpenApps,
+                        ),
+                    )
+                    if (sensitiveAccess.needed) {
+                        add(
+                            SettingsLink(
+                                icon = Icons.Filled.VisibilityOff,
+                                title = stringResource(R.string.settings_sensitive_title),
+                                body = stringResource(
+                                    if (sensitiveAccess.granted) R.string.settings_sensitive_status_granted
+                                    else R.string.settings_sensitive_status_hidden,
+                                ),
+                                onClick = onOpenSensitiveAccess,
+                            ),
+                        )
+                    }
+                },
             )
-            LinkItem(
-                icon = Icons.Filled.Schedule,
-                title = stringResource(R.string.settings_digest_title),
-                body = digestTimesBody,
-                index = 1,
-                count = notificationItems,
-                onClick = onOpenDigest,
-            )
-            LinkItem(
-                icon = Icons.Filled.Apps,
-                title = stringResource(R.string.settings_apps_title),
-                body = stringResource(R.string.settings_apps_body),
-                index = 2,
-                count = notificationItems,
-                onClick = onOpenApps,
-            )
-            if (sensitiveAccess.needed) {
-                LinkItem(
-                    icon = Icons.Filled.VisibilityOff,
-                    title = stringResource(R.string.settings_sensitive_title),
-                    body = stringResource(
-                        if (sensitiveAccess.granted) R.string.settings_sensitive_status_granted
-                        else R.string.settings_sensitive_status_hidden,
-                    ),
-                    index = 3,
-                    count = notificationItems,
-                    onClick = onOpenSensitiveAccess,
-                )
-            }
 
             SectionHeader(stringResource(R.string.settings_group_app))
-            LinkItem(
-                icon = Icons.Filled.BatterySaver,
-                title = stringResource(R.string.settings_background_title),
-                body = stringResource(
-                    if (batteryExempt) R.string.settings_background_exempt
-                    else R.string.settings_background_not_exempt,
+            LinkGroup(
+                listOf(
+                    SettingsLink(
+                        icon = Icons.Filled.BatterySaver,
+                        title = stringResource(R.string.settings_background_title),
+                        body = stringResource(
+                            if (batteryExempt) R.string.settings_background_exempt
+                            else R.string.settings_background_not_exempt,
+                        ),
+                        onClick = onOpenBackground,
+                    ),
+                    SettingsLink(
+                        icon = Icons.Filled.Storage,
+                        title = stringResource(R.string.settings_data_title),
+                        body = stringResource(R.string.settings_data_body),
+                        onClick = onOpenData,
+                    ),
+                    SettingsLink(
+                        icon = Icons.Filled.RestartAlt,
+                        title = stringResource(R.string.settings_onboarding_title),
+                        body = stringResource(R.string.settings_onboarding_body),
+                        onClick = onRerunOnboarding,
+                    ),
+                    SettingsLink(
+                        icon = Icons.Filled.Info,
+                        title = stringResource(R.string.settings_about_title),
+                        onClick = onOpenAbout,
+                    ),
                 ),
-                index = 0,
-                count = 4,
-                onClick = onOpenBackground,
-            )
-            LinkItem(
-                icon = Icons.Filled.Storage,
-                title = stringResource(R.string.settings_data_title),
-                body = stringResource(R.string.settings_data_body),
-                index = 1,
-                count = 4,
-                onClick = onOpenData,
-            )
-            LinkItem(
-                icon = Icons.Filled.RestartAlt,
-                title = stringResource(R.string.settings_onboarding_title),
-                body = stringResource(R.string.settings_onboarding_body),
-                index = 2,
-                count = 4,
-                onClick = onRerunOnboarding,
-            )
-            LinkItem(
-                icon = Icons.Filled.Info,
-                title = stringResource(R.string.settings_about_title),
-                index = 3,
-                count = 4,
-                onClick = onOpenAbout,
             )
         }
     }

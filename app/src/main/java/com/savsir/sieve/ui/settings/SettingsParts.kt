@@ -162,6 +162,32 @@ internal fun LinkItem(
     ) { Text(title) }
 }
 
+/** One row of a [LinkGroup]. */
+internal data class SettingsLink(
+    val icon: ImageVector,
+    val title: String,
+    val onClick: () -> Unit,
+    val body: String? = null,
+)
+
+/**
+ * Segmented group of [LinkItem]s whose positions come from the list itself, so rows can be
+ * left out conditionally without recounting indexes by hand.
+ */
+@Composable
+internal fun LinkGroup(links: List<SettingsLink>) {
+    links.forEachIndexed { index, link ->
+        LinkItem(
+            icon = link.icon,
+            title = link.title,
+            index = index,
+            count = links.size,
+            onClick = link.onClick,
+            body = link.body,
+        )
+    }
+}
+
 /** Switch row placed inside a [com.savsir.sieve.ui.components.SegmentCard]. */
 @Composable
 internal fun SettingsToggleRow(
