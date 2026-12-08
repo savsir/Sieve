@@ -786,10 +786,10 @@ private fun RegexChip(selected: Boolean, onChange: (Boolean) -> Unit) {
 
 /** How a [ConditionSlot] looks in the advanced layout. */
 private class SlotUi(
-    @StringRes val label: Int,
+    @param:StringRes val label: Int,
     val icon: ImageVector,
-    @StringRes val errorRes: Int = R.string.rule_error_invalid_regex,
-    @StringRes val hintRes: Int? = null,
+    @param:StringRes val errorRes: Int = R.string.rule_error_invalid_regex,
+    @param:StringRes val hintRes: Int? = null,
 )
 
 private val ConditionSlot.ui: SlotUi
