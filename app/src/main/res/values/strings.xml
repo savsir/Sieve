@@ -356,12 +356,14 @@
         <item quantity="one">%1$d duplicate skipped</item>
         <item quantity="other">%1$d duplicates skipped</item>
     </plurals>
-    <string name="settings_ignored_title">Apps hidden from the summary</string>
+    <string name="settings_apps_title">Apps</string>
+    <string name="settings_apps_body">Unmonitored apps and apps hidden on the home screen.</string>
+    <string name="settings_ignored_title">Apps hidden on the home screen</string>
     <string name="settings_ignored_body">Left out of the noisiest apps on the home screen.</string>
     <string name="settings_ignored_hint">These apps are not listed among the noisiest apps. Their notifications are still handled by your rules.</string>
     <string name="settings_ignored_empty">No hidden apps. Tap ✕ next to a noisy app on the home screen to hide it.</string>
     <string name="settings_ignored_restore">Restore</string>
-    <string name="settings_ignored_restore_desc">Show %1$s in the summary again</string>
+    <string name="settings_ignored_restore_desc">Show %1$s on the home screen again</string>
     <string name="settings_unmonitored_title">Unmonitored apps</string>
     <string name="settings_unmonitored_body">Notifications from these apps are ignored.</string>
     <string name="settings_unmonitored_search">Search apps</string>

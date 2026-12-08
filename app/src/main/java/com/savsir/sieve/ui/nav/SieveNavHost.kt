@@ -72,6 +72,7 @@ import com.savsir.sieve.ui.rules.RuleEditViewModel
 import com.savsir.sieve.ui.rules.RulesScreen
 import com.savsir.sieve.ui.rules.RulesViewModel
 import com.savsir.sieve.ui.settings.AboutScreen
+import com.savsir.sieve.ui.settings.AppsScreen
 import com.savsir.sieve.ui.settings.BackgroundScreen
 import com.savsir.sieve.ui.settings.DataSettingsScreen
 import com.savsir.sieve.ui.settings.DigestSettingsScreen
@@ -114,6 +115,8 @@ sealed interface Route {
 
     @Serializable data object DigestSettings : Route
 
+    @Serializable data object Apps : Route
+
     @Serializable data object UnmonitoredApps : Route
 
     @Serializable data object IgnoredApps : Route
@@ -147,6 +150,7 @@ private fun NavBackStackEntry.isDetail(): Boolean =
         destination.hasRoute<Route.PresetRules>() ||
         destination.hasRoute<Route.LevelSettings>() ||
         destination.hasRoute<Route.DigestSettings>() ||
+        destination.hasRoute<Route.Apps>() ||
         destination.hasRoute<Route.UnmonitoredApps>() ||
         destination.hasRoute<Route.IgnoredApps>() ||
         destination.hasRoute<Route.SensitiveAccess>() ||
@@ -373,8 +377,7 @@ fun SieveNavHost() {
                 SettingsScreen(
                     viewModel = vm,
                     onOpenLevels = { open(Route.LevelSettings) },
-                    onOpenUnmonitored = { open(Route.UnmonitoredApps) },
-                    onOpenIgnored = { open(Route.IgnoredApps) },
+                    onOpenApps = { open(Route.Apps) },
                     onOpenSensitiveAccess = { open(Route.SensitiveAccess) },
                     onOpenBackground = { open(Route.Background) },
                     onOpenData = { open(Route.DataSettings) },
@@ -390,6 +393,18 @@ fun SieveNavHost() {
             composable<Route.DigestSettings> { entry ->
                 val vm = settingsViewModel(navController, entry, app)
                 DetailScreen { DigestSettingsScreen(viewModel = vm, onBack = { navController.popBackStack() }) }
+            }
+            composable<Route.Apps> { entry ->
+                val vm = settingsViewModel(navController, entry, app)
+                fun open(route: Route) = navController.navigate(route) { launchSingleTop = true }
+                DetailScreen {
+                    AppsScreen(
+                        viewModel = vm,
+                        onBack = { navController.popBackStack() },
+                        onOpenUnmonitored = { open(Route.UnmonitoredApps) },
+                        onOpenIgnored = { open(Route.IgnoredApps) },
+                    )
+                }
             }
             composable<Route.IgnoredApps> { entry ->
                 val vm = settingsViewModel(navController, entry, app)

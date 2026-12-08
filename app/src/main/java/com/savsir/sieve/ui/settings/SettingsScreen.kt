@@ -9,11 +9,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Apps
 import androidx.compose.material.icons.filled.BatterySaver
 import androidx.compose.material.icons.filled.Info
-import androidx.compose.material.icons.filled.NotificationsOff
 import androidx.compose.material.icons.filled.Palette
-import androidx.compose.material.icons.filled.PlaylistRemove
 import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Storage
@@ -44,8 +43,7 @@ import com.savsir.sieve.ui.components.pageColor
 fun SettingsScreen(
     viewModel: SettingsViewModel,
     onOpenLevels: () -> Unit,
-    onOpenUnmonitored: () -> Unit,
-    onOpenIgnored: () -> Unit,
+    onOpenApps: () -> Unit,
     onOpenSensitiveAccess: () -> Unit,
     onOpenBackground: () -> Unit,
     onOpenData: () -> Unit,
@@ -83,7 +81,7 @@ fun SettingsScreen(
                 .padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap),
         ) {
-            val notificationItems = if (sensitiveAccess.needed) 5 else 4
+            val notificationItems = if (sensitiveAccess.needed) 4 else 3
             val digestTimesBody = (settings ?: Settings()).digestTimesMinutes
                 .joinToString(", ") { "%02d:%02d".format(it / 60, it % 60) }
             SectionHeader(stringResource(R.string.settings_group_notifications))
@@ -104,20 +102,12 @@ fun SettingsScreen(
                 onClick = onOpenDigest,
             )
             LinkItem(
-                icon = Icons.Filled.NotificationsOff,
-                title = stringResource(R.string.settings_unmonitored_title),
-                body = stringResource(R.string.settings_unmonitored_body),
+                icon = Icons.Filled.Apps,
+                title = stringResource(R.string.settings_apps_title),
+                body = stringResource(R.string.settings_apps_body),
                 index = 2,
                 count = notificationItems,
-                onClick = onOpenUnmonitored,
-            )
-            LinkItem(
-                icon = Icons.Filled.PlaylistRemove,
-                title = stringResource(R.string.settings_ignored_title),
-                body = stringResource(R.string.settings_ignored_body),
-                index = 3,
-                count = notificationItems,
-                onClick = onOpenIgnored,
+                onClick = onOpenApps,
             )
             if (sensitiveAccess.needed) {
                 LinkItem(
@@ -127,7 +117,7 @@ fun SettingsScreen(
                         if (sensitiveAccess.granted) R.string.settings_sensitive_status_granted
                         else R.string.settings_sensitive_status_hidden,
                     ),
-                    index = 4,
+                    index = 3,
                     count = notificationItems,
                     onClick = onOpenSensitiveAccess,
                 )

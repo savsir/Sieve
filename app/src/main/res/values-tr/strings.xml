@@ -356,12 +356,14 @@
         <item quantity="one">%1$d yinelenen atlandı</item>
         <item quantity="other">%1$d yinelenen atlandı</item>
     </plurals>
-    <string name="settings_ignored_title">Özette gizlenen uygulamalar</string>
+    <string name="settings_apps_title">Uygulamalar</string>
+    <string name="settings_apps_body">İzlenmeyen ve ana sayfada gizlenen uygulamalar.</string>
+    <string name="settings_ignored_title">Ana sayfada gizlenen uygulamalar</string>
     <string name="settings_ignored_body">Ana sayfadaki en gürültülü uygulamalar listesinde gösterilmez.</string>
     <string name="settings_ignored_hint">Bu uygulamalar en gürültülüler arasında listelenmez. Bildirimleri kurallarınıza göre işlenmeye devam eder.</string>
     <string name="settings_ignored_empty">Gizlenen uygulama yok. Gizlemek için ana sayfada gürültülü bir uygulamanın yanındaki ✕ düğmesine dokunun.</string>
     <string name="settings_ignored_restore">Geri getir</string>
-    <string name="settings_ignored_restore_desc">%1$s uygulamasını özette yeniden göster</string>
+    <string name="settings_ignored_restore_desc">%1$s uygulamasını ana sayfada yeniden göster</string>
     <string name="settings_unmonitored_title">İzlenmeyen uygulamalar</string>
     <string name="settings_unmonitored_body">Bu uygulamaların bildirimleri yok sayılır.</string>
     <string name="settings_unmonitored_search">Uygulama ara</string>
