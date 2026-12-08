@@ -2,6 +2,8 @@
 
 package com.savsir.sieve.ui.nav
 
+import android.net.Uri
+import android.os.Bundle
 import androidx.compose.animation.AnimatedVisibilityScope
 import androidx.compose.animation.EnterExitState
 import androidx.compose.animation.core.FiniteAnimationSpec
@@ -50,6 +52,7 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavController
+import androidx.navigation.NavType
 import androidx.navigation.NavDestination.Companion.hasRoute
 import androidx.navigation.NavDestination.Companion.hierarchy
 import androidx.navigation.compose.NavHost
@@ -69,6 +72,7 @@ import com.savsir.sieve.ui.onboarding.OnboardingViewModel
 import com.savsir.sieve.ui.rules.PresetRulesScreen
 import com.savsir.sieve.ui.rules.RuleEditScreen
 import com.savsir.sieve.ui.rules.RuleEditViewModel
+import com.savsir.sieve.ui.rules.RulePrefill
 import com.savsir.sieve.ui.rules.RulesScreen
 import com.savsir.sieve.ui.rules.RulesViewModel
 import com.savsir.sieve.ui.settings.AboutScreen
@@ -86,6 +90,8 @@ import com.savsir.sieve.ui.settings.UnmonitoredAppsViewModel
 import kotlin.reflect.KClass
 import kotlinx.coroutines.flow.first
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
+import kotlin.reflect.typeOf
 
 @Serializable
 sealed interface Route {
@@ -101,11 +107,7 @@ sealed interface Route {
 
     @Serializable data class RuleEdit(
         val id: Long,
-        val prefillPackage: String? = null,
-        val prefillTitle: String? = null,
-        val prefillSender: String? = null,
-        val prefillName: String? = null,
-        val prefillStack: Boolean = false,
+        val prefill: RulePrefill? = null,
         val duplicateFromId: Long = 0L,
     ) : Route
 
@@ -287,7 +289,7 @@ fun SieveNavHost() {
                     viewModel = vm,
                     onQuietApp = { pkg, ruleName ->
                         navController.navigate(
-                            Route.RuleEdit(id = 0, prefillPackage = pkg, prefillName = ruleName, prefillStack = true)
+                            Route.RuleEdit(id = 0, prefill = RulePrefill(packageName = pkg, name = ruleName, stack = true))
                         ) { launchSingleTop = true }
                     },
                     onOpenHistory = { kind ->
@@ -310,9 +312,11 @@ fun SieveNavHost() {
                         navController.navigate(
                             Route.RuleEdit(
                                 id = 0,
-                                prefillPackage = r.snapshot.packageName,
-                                prefillTitle = r.snapshot.title.ifBlank { null },
-                                prefillSender = r.snapshot.sender?.ifBlank { null },
+                                prefill = RulePrefill(
+                                    packageName = r.snapshot.packageName,
+                                    title = r.snapshot.title.ifBlank { null },
+                                    sender = r.snapshot.sender?.ifBlank { null },
+                                ),
                             )
                         )
                     },
@@ -342,7 +346,9 @@ fun SieveNavHost() {
                     )
                 }
             }
-            composable<Route.RuleEdit> { entry ->
+            composable<Route.RuleEdit>(
+                typeMap = mapOf(typeOf<RulePrefill?>() to RulePrefillNavType),
+            ) { entry ->
                 val route = entry.toRoute<Route.RuleEdit>()
                 val vm: RuleEditViewModel = viewModel(
                     factory = viewModelFactory {
@@ -351,11 +357,7 @@ fun SieveNavHost() {
                                 app.container,
                                 app,
                                 route.id,
-                                route.prefillPackage,
-                                route.prefillTitle,
-                                route.prefillSender,
-                                route.prefillName,
-                                route.prefillStack,
+                                route.prefill,
                                 duplicateFromId = route.duplicateFromId,
                             )
                         }
@@ -433,4 +435,19 @@ fun SieveNavHost() {
             }
         }
     }
+}
+
+/** Carries [RulePrefill] in a [Route.RuleEdit] argument as JSON. */
+private object RulePrefillNavType : NavType<RulePrefill?>(isNullableAllowed = true) {
+    override fun get(bundle: Bundle, key: String): RulePrefill? =
+        bundle.getString(key)?.let(::parseValue)
+
+    override fun put(bundle: Bundle, key: String, value: RulePrefill?) =
+        bundle.putString(key, value?.let { Json.encodeToString(it) })
+
+    override fun parseValue(value: String): RulePrefill? =
+        if (value == "null") null else Json.decodeFromString<RulePrefill>(value)
+
+    override fun serializeAsValue(value: RulePrefill?): String =
+        value?.let { Uri.encode(Json.encodeToString(it)) } ?: "null"
 }

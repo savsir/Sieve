@@ -41,6 +41,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.Serializable
 
 sealed interface RuleFormError {
     data object NameEmpty : RuleFormError
@@ -248,17 +249,23 @@ data class DryRunResult(
     val items: List<DryRunItem>,
 )
 
+/** Values a new rule starts with, e.g. when created from a notification or a quieted app. */
+@Serializable
+data class RulePrefill(
+    val packageName: String? = null,
+    val title: String? = null,
+    val sender: String? = null,
+    val name: String? = null,
+    /** Starts the rule as "stack" instead of the default "prioritize". */
+    val stack: Boolean = false,
+)
+
 @OptIn(FlowPreview::class)
 class RuleEditViewModel(
     private val container: AppContainer,
     private val app: Application,
     private val ruleId: Long,
-    prefillPackage: String?,
-    prefillTitle: String?,
-    prefillSender: String?,
-    prefillName: String? = null,
-    /** Starts a new rule as "stack" instead of the default "prioritize". */
-    prefillStack: Boolean = false,
+    prefill: RulePrefill? = null,
     duplicateFromId: Long = 0L,
 ) : ViewModel() {
     val appInfo = AppInfoCache(app.packageManager)
@@ -316,12 +323,13 @@ class RuleEditViewModel(
         if (ruleId == 0L && duplicateFromId == 0L) {
             // The search box holds one text: the sender says more than a title, which messaging
             // apps often fill with a group or conversation name.
-            val senderCond = prefillSender?.takeIf { it.isNotBlank() }
-            val titleCond = prefillTitle?.takeIf { it.isNotBlank() }
+            val p = prefill ?: RulePrefill()
+            val senderCond = p.sender?.takeIf { it.isNotBlank() }
+            val titleCond = p.title?.takeIf { it.isNotBlank() }
             val initial = RuleForm(
-                name = prefillName.orEmpty(),
-                action = if (prefillStack) RuleAction.STACK else RuleAction.PRIORITIZE,
-                packages = setOfNotNull(prefillPackage?.takeIf { it.isNotBlank() }),
+                name = p.name.orEmpty(),
+                action = if (p.stack) RuleAction.STACK else RuleAction.PRIORITIZE,
+                packages = setOfNotNull(p.packageName?.takeIf { it.isNotBlank() }),
                 conditions = mapOf(ConditionSlot.ANY_TEXT to ConditionInput(pattern = (senderCond ?: titleCond).orEmpty())),
                 anyTextFields = when {
                     senderCond != null -> setOf(TextField.SENDER)
