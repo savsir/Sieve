@@ -5,7 +5,15 @@ package com.savsir.sieve.ui.rules
 import android.text.format.DateFormat
 import androidx.activity.compose.BackHandler
 import androidx.annotation.StringRes
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.background
@@ -118,6 +126,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.coerceAtLeast
 import androidx.compose.ui.unit.dp
@@ -708,56 +717,72 @@ private fun SimpleConditions(
     onUpdate: ((RuleForm) -> RuleForm) -> Unit,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        OutlinedTextField(
-            value = form.anyTextPattern,
-            onValueChange = { p -> onUpdate { it.copy(anyTextPattern = p) } },
-            label = { Text(stringResource(R.string.rule_cond_search)) },
-            leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
-            singleLine = true,
-            isError = anyTextInvalid,
-            supportingText = when {
-                anyTextInvalid -> ({ Text(stringResource(R.string.rule_error_invalid_any_text_regex)) })
-                form.regex -> ({ Text(stringResource(R.string.rule_cond_hint_regex)) })
-                else -> null
-            },
-            modifier = Modifier.fillMaxWidth(),
-        )
+        Column {
+            OutlinedTextField(
+                value = form.anyTextPattern,
+                onValueChange = { p -> onUpdate { it.copy(anyTextPattern = p) } },
+                label = { Text(stringResource(R.string.rule_cond_search)) },
+                leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
+                singleLine = true,
+                isError = anyTextInvalid,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            AnimatedFieldMessage(
+                text = when {
+                    anyTextInvalid -> R.string.rule_error_invalid_any_text_regex
+                    form.regex -> R.string.rule_cond_hint_regex
+                    else -> null
+                },
+                isError = anyTextInvalid,
+            )
+        }
         SearchFieldChips(form.anyTextFields) { fields -> onUpdate { it.copy(anyTextFields = fields) } }
     }
 
     var excludeOpen by rememberSaveable { mutableStateOf(false) }
-    if (excludeOpen || form.excludePattern.isNotBlank()) {
-        OutlinedTextField(
-            value = form.excludePattern,
-            onValueChange = { p ->
-                excludeOpen = true
-                onUpdate { it.copy(excludePattern = p) }
-            },
-            label = { Text(stringResource(R.string.rule_cond_exclude)) },
-            leadingIcon = { Icon(Icons.Filled.Block, contentDescription = null) },
-            trailingIcon = {
-                IconButton(onClick = {
-                    excludeOpen = false
-                    onUpdate { it.copy(excludePattern = "") }
-                }) {
-                    Icon(Icons.Filled.Close, contentDescription = stringResource(R.string.rule_remove_exclude))
-                }
-            },
-            singleLine = true,
-            isError = excludeInvalid,
-            supportingText = {
-                Text(
-                    stringResource(
-                        if (excludeInvalid) R.string.rule_error_invalid_exclude_regex else R.string.rule_cond_exclude_desc,
-                    ),
+    AnimatedContent(
+        targetState = excludeOpen || form.excludePattern.isNotBlank(),
+        transitionSpec = {
+            (fadeIn() + scaleIn(initialScale = 0.92f)) togetherWith (fadeOut() + scaleOut(targetScale = 0.92f))
+        },
+        contentAlignment = Alignment.Center,
+        label = "exclude",
+        modifier = Modifier.fillMaxWidth(),
+    ) { open ->
+        if (open) {
+            Column {
+                OutlinedTextField(
+                    value = form.excludePattern,
+                    onValueChange = { p ->
+                        excludeOpen = true
+                        onUpdate { it.copy(excludePattern = p) }
+                    },
+                    label = { Text(stringResource(R.string.rule_cond_exclude)) },
+                    leadingIcon = { Icon(Icons.Filled.Block, contentDescription = null) },
+                    trailingIcon = {
+                        IconButton(onClick = {
+                            excludeOpen = false
+                            onUpdate { it.copy(excludePattern = "") }
+                        }) {
+                            Icon(Icons.Filled.Close, contentDescription = stringResource(R.string.rule_remove_exclude))
+                        }
+                    },
+                    singleLine = true,
+                    isError = excludeInvalid,
+                    modifier = Modifier.fillMaxWidth(),
                 )
-            },
-            modifier = Modifier.fillMaxWidth(),
-        )
-    } else {
-        TextButton(onClick = { excludeOpen = true }) {
-            Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(ButtonDefaults.IconSize))
-            Text(stringResource(R.string.rule_add_exclude), modifier = Modifier.padding(start = 8.dp))
+                AnimatedFieldMessage(
+                    text = if (excludeInvalid) R.string.rule_error_invalid_exclude_regex else R.string.rule_cond_exclude_desc,
+                    isError = excludeInvalid,
+                )
+            }
+        } else {
+            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                FilledTonalButton(onClick = { excludeOpen = true }) {
+                    Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(ButtonDefaults.IconSize))
+                    Text(stringResource(R.string.rule_add_exclude), modifier = Modifier.padding(start = 8.dp))
+                }
+            }
         }
     }
 }
@@ -769,10 +794,13 @@ private fun fieldLabel(field: TextField): Int = when (field) {
     TextField.SENDER -> R.string.rule_cond_sender
 }
 
-/** Where the search box looks; any number can be on, but the last one cannot be turned off. */
+/**
+ * Where the search box looks; any number can be on, but the last one cannot be turned off. The
+ * chips share the full width equally.
+ */
 @Composable
 private fun SearchFieldChips(selected: Set<TextField>, onChange: (Set<TextField>) -> Unit) {
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         TextField.entries.forEach { field ->
             val on = field in selected
             FilterChip(
@@ -781,15 +809,32 @@ private fun SearchFieldChips(selected: Set<TextField>, onChange: (Set<TextField>
                     val next = if (on) selected - field else selected + field
                     if (next.isNotEmpty()) onChange(next)
                 },
-                label = { Text(stringResource(fieldLabel(field))) },
-                leadingIcon = if (on) {
-                    { Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(FilterChipDefaults.IconSize)) }
-                } else {
-                    null
+                label = {
+                    Text(
+                        stringResource(fieldLabel(field)),
+                        textAlign = TextAlign.Center,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
                 },
+                // Always an icon, so the label does not shift when the chip is toggled.
+                leadingIcon = { ChipStateIcon(on) },
+                modifier = Modifier.weight(1f),
             )
         }
     }
+}
+
+/** ✓ when on; ✕ in the label's muted color when off, so an off chip reads as inactive. */
+@Composable
+private fun ChipStateIcon(on: Boolean) {
+    Icon(
+        if (on) Icons.Filled.Check else Icons.Filled.Close,
+        contentDescription = null,
+        tint = if (on) LocalContentColor.current else MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.size(FilterChipDefaults.IconSize),
+    )
 }
 
 @Composable
@@ -798,11 +843,8 @@ private fun RegexChip(selected: Boolean, onChange: (Boolean) -> Unit) {
         selected = selected,
         onClick = { onChange(!selected) },
         label = { Text(stringResource(R.string.rule_mode_regex)) },
-        leadingIcon = if (selected) {
-            { Icon(Icons.Filled.Code, contentDescription = null, modifier = Modifier.size(FilterChipDefaults.IconSize)) }
-        } else {
-            null
-        },
+        // Always an icon, so the chip keeps its width and the card title does not shift.
+        leadingIcon = { ChipStateIcon(selected) },
     )
 }
 
@@ -819,34 +861,68 @@ private fun ConditionField(
     onPattern: (String) -> Unit,
 ) {
     val regex = mode == MatchMode.REGEX
-    OutlinedTextField(
-        value = pattern,
-        onValueChange = onPattern,
-        label = { Text(stringResource(label)) },
-        leadingIcon = { Icon(icon, contentDescription = null) },
-        trailingIcon = {
-            FilterChip(
-                selected = regex,
-                onClick = { onMode(if (regex) MatchMode.CONTAINS else MatchMode.REGEX) },
-                label = { Text(stringResource(R.string.rule_mode_regex)) },
-                leadingIcon = if (regex) {
-                    { Icon(Icons.Filled.Code, contentDescription = null, modifier = Modifier.size(FilterChipDefaults.IconSize)) }
-                } else {
-                    null
-                },
-                modifier = Modifier.padding(end = 8.dp),
+    Column {
+        OutlinedTextField(
+            value = pattern,
+            onValueChange = onPattern,
+            label = { Text(stringResource(label)) },
+            leadingIcon = { Icon(icon, contentDescription = null) },
+            trailingIcon = {
+                FilterChip(
+                    selected = regex,
+                    onClick = { onMode(if (regex) MatchMode.CONTAINS else MatchMode.REGEX) },
+                    label = { Text(stringResource(R.string.rule_mode_regex)) },
+                    leadingIcon = if (regex) {
+                        { Icon(Icons.Filled.Code, contentDescription = null, modifier = Modifier.size(FilterChipDefaults.IconSize)) }
+                    } else {
+                        null
+                    },
+                    modifier = Modifier.padding(end = 8.dp),
+                )
+            },
+            singleLine = true,
+            isError = invalid,
+            modifier = Modifier.fillMaxWidth(),
+        )
+        AnimatedFieldMessage(
+            text = when {
+                invalid -> errorRes
+                hintRes != null -> hintRes
+                regex -> R.string.rule_cond_hint_regex
+                else -> null
+            },
+            isError = invalid,
+        )
+    }
+}
+
+/**
+ * Supporting text under a text field, drawn outside it so it can animate: it slides in and out
+ * when it appears or goes away, and cross-fades when it changes, e.g. from a hint to an error.
+ */
+@Composable
+private fun AnimatedFieldMessage(@StringRes text: Int?, isError: Boolean) {
+    // Keeps the last message, so it stays visible while sliding out.
+    val last = remember { IntArray(1) }
+    if (text != null) last[0] = text
+    AnimatedVisibility(
+        visible = text != null,
+        enter = fadeIn() + expandVertically(),
+        exit = fadeOut() + shrinkVertically(),
+    ) {
+        AnimatedContent(
+            targetState = last[0] to isError,
+            transitionSpec = { fadeIn() togetherWith fadeOut() },
+            label = "fieldMessage",
+        ) { (res, error) ->
+            Text(
+                stringResource(res),
+                style = MaterialTheme.typography.bodySmall,
+                color = if (error) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 4.dp),
             )
-        },
-        singleLine = true,
-        isError = invalid,
-        supportingText = when {
-            invalid -> ({ Text(stringResource(errorRes)) })
-            hintRes != null -> ({ Text(stringResource(hintRes)) })
-            regex -> ({ Text(stringResource(R.string.rule_cond_hint_regex)) })
-            else -> null
-        },
-        modifier = Modifier.fillMaxWidth(),
-    )
+        }
+    }
 }
 
 /** Choice tile that fills with the primary color and rounds out when selected. */
