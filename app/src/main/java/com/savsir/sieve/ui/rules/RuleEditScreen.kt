@@ -2,7 +2,6 @@
 
 package com.savsir.sieve.ui.rules
 
-import android.text.format.DateFormat
 import androidx.activity.compose.BackHandler
 import androidx.annotation.StringRes
 import androidx.compose.animation.AnimatedContent
@@ -25,7 +24,6 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.IntrinsicSize
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -35,8 +33,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
@@ -45,7 +41,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.automirrored.filled.Notes
 import androidx.compose.material.icons.automirrored.outlined.HelpOutline
 import androidx.compose.material.icons.filled.Add
@@ -66,16 +61,13 @@ import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Save
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.Sms
 import androidx.compose.material.icons.filled.Timer
 import androidx.compose.material.icons.filled.Title
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledIconButton
@@ -88,23 +80,15 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.InputChip
 import androidx.compose.material3.InputChipDefaults
-import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SegmentedListItem
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TimePicker
-import androidx.compose.material3.TimePickerDialog
-import androidx.compose.material3.ToggleButton
-import androidx.compose.material3.rememberModalBottomSheetState
-import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -116,15 +100,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalLocale
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -137,22 +117,12 @@ import com.savsir.sieve.core.model.MatchMode
 import com.savsir.sieve.core.model.RuleAction
 import com.savsir.sieve.core.model.SMS_PACKAGE_TOKEN
 import com.savsir.sieve.core.model.TextField
-import com.savsir.sieve.service.AppInfoCache
-import com.savsir.sieve.ui.components.AppIcon
 import com.savsir.sieve.ui.components.ConnectedChoiceRow
-import com.savsir.sieve.ui.components.DecisionBadge
 import com.savsir.sieve.ui.components.ShapedIcon
 import com.savsir.sieve.ui.components.SieveDetailBar
 import com.savsir.sieve.ui.components.SieveSwitch
-import com.savsir.sieve.ui.components.decisionLabel
 import com.savsir.sieve.ui.components.pageColor
 import com.savsir.sieve.ui.components.segmentColor
-import com.savsir.sieve.ui.components.segmentColors
-import com.savsir.sieve.ui.components.segmentShape
-import java.time.DayOfWeek
-import java.time.format.TextStyle
-
-private fun formatMinute(minute: Int): String = "%02d:%02d".format(minute / 60, minute % 60)
 
 @StringRes
 private fun actionDescription(action: RuleAction): Int = when (action) {
@@ -963,325 +933,6 @@ private fun ActionOption(
                 style = MaterialTheme.typography.bodySmall,
                 color = LocalContentColor.current.copy(alpha = 0.8f),
             )
-        }
-    }
-}
-
-@Composable
-private fun TimeWindowEditor(
-    startMinute: Int,
-    endMinute: Int,
-    days: Set<DayOfWeek>,
-    onStart: (Int) -> Unit,
-    onEnd: (Int) -> Unit,
-    onToggleDay: (DayOfWeek) -> Unit,
-) {
-    var pickStart by remember { mutableStateOf(false) }
-    var pickEnd by remember { mutableStateOf(false) }
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            TimeTile(R.string.rule_time_from, startMinute, Modifier.weight(1f)) { pickStart = true }
-            Icon(
-                Icons.AutoMirrored.Filled.ArrowForward,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            TimeTile(R.string.rule_time_to, endMinute, Modifier.weight(1f)) { pickEnd = true }
-        }
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            DayOfWeek.values().forEach { d ->
-                ToggleButton(
-                    checked = d in days,
-                    onCheckedChange = { onToggleDay(d) },
-                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
-                ) { Text(d.getDisplayName(TextStyle.SHORT, LocalLocale.current.platformLocale)) }
-            }
-        }
-        Text(
-            stringResource(R.string.rule_days_hint),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-    }
-    if (pickStart) {
-        RuleTimePickerDialog(R.string.rule_time_from, startMinute, onConfirm = { onStart(it); pickStart = false }, onDismiss = { pickStart = false })
-    }
-    if (pickEnd) {
-        RuleTimePickerDialog(R.string.rule_time_to, endMinute, onConfirm = { onEnd(it); pickEnd = false }, onDismiss = { pickEnd = false })
-    }
-}
-
-@Composable
-private fun TimeTile(@StringRes label: Int, minute: Int, modifier: Modifier = Modifier, onClick: () -> Unit) {
-    Surface(
-        onClick = onClick,
-        modifier = modifier,
-        shape = MaterialTheme.shapes.largeIncreased,
-        color = MaterialTheme.colorScheme.secondaryContainer,
-        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-    ) {
-        Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp)) {
-            Text(stringResource(label), style = MaterialTheme.typography.labelMedium)
-            Text(formatMinute(minute), style = MaterialTheme.typography.headlineMediumEmphasized)
-        }
-    }
-}
-
-@Composable
-private fun AppAvatar(pkg: String, appInfo: AppInfoCache, modifier: Modifier = Modifier) {
-    if (pkg == SMS_PACKAGE_TOKEN) {
-        Icon(Icons.Filled.Sms, contentDescription = null, modifier = modifier)
-    } else {
-        AppIcon(pkg, appInfo, modifier)
-    }
-}
-
-@Composable
-private fun AppPickerSheet(
-    apps: List<AppEntry>?,
-    appInfo: AppInfoCache,
-    selected: Set<String>,
-    onToggle: (String) -> Unit,
-    onDismiss: () -> Unit,
-) {
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    var query by remember { mutableStateOf("") }
-    val smsLabel = stringResource(R.string.rule_app_sms)
-    val entries = remember(apps, query, smsLabel) {
-        val all = listOf(AppEntry(SMS_PACKAGE_TOKEN, smsLabel)) + apps.orEmpty()
-        val q = query.trim()
-        if (q.isEmpty()) all else all.filter { it.label.contains(q, ignoreCase = true) || it.pkg.contains(q, ignoreCase = true) }
-    }
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
-        Column(Modifier.fillMaxHeight(0.9f).padding(horizontal = 16.dp)) {
-            OutlinedTextField(
-                value = query,
-                onValueChange = { query = it },
-                label = { Text(stringResource(R.string.rule_apps_search)) },
-                leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
-                singleLine = true,
-                shape = CircleShape,
-                modifier = Modifier.fillMaxWidth(),
-            )
-            if (apps == null) {
-                Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) { LoadingIndicator() }
-            }
-            LazyColumn(
-                modifier = Modifier.weight(1f).padding(top = 12.dp),
-                verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap),
-            ) {
-                itemsIndexed(entries, key = { _, entry -> entry.pkg }) { i, entry ->
-                    SegmentedListItem(
-                        checked = entry.pkg in selected,
-                        onCheckedChange = { onToggle(entry.pkg) },
-                        shapes = ListItemDefaults.segmentedShapes(i, entries.size),
-                        colors = segmentColors(),
-                        leadingContent = { AppAvatar(entry.pkg, appInfo, Modifier.size(36.dp)) },
-                        trailingContent = { Checkbox(checked = entry.pkg in selected, onCheckedChange = null) },
-                        supportingContent = if (entry.pkg != SMS_PACKAGE_TOKEN) {
-                            { Text(entry.pkg, maxLines = 1, overflow = TextOverflow.Ellipsis) }
-                        } else {
-                            null
-                        },
-                    ) {
-                        Text(entry.label, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    }
-                }
-            }
-            Button(
-                onClick = onDismiss,
-                shapes = ButtonDefaults.shapes(),
-                modifier = Modifier.align(Alignment.End).padding(vertical = 12.dp),
-            ) {
-                Text(stringResource(R.string.rule_apps_done))
-            }
-        }
-    }
-}
-
-/** Regex examples shown in the help dialog; patterns are code, so they are not translated. */
-private val regexHelpExamples = listOf(
-    "kargo|teslim|paket" to R.string.rule_help_regex_any,
-    "(?=.*kargo)(?=.*teslim)" to R.string.rule_help_regex_all,
-    "\\beft\\b" to R.string.rule_help_regex_word,
-    "hesap.{0,30}kilit" to R.string.rule_help_regex_gap,
-)
-
-@Composable
-private fun ConditionHelpDialog(onDismiss: () -> Unit) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        icon = { Icon(Icons.AutoMirrored.Outlined.HelpOutline, contentDescription = null) },
-        title = { Text(stringResource(R.string.rule_help_title)) },
-        text = {
-            Column(
-                modifier = Modifier.verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                HelpSection(R.string.rule_mode_contains, R.string.rule_help_contains)
-                HelpSection(R.string.rule_mode_regex, R.string.rule_help_regex)
-                regexHelpExamples.forEach { (pattern, description) ->
-                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Text(
-                            pattern,
-                            style = MaterialTheme.typography.bodyMedium,
-                            fontFamily = FontFamily.Monospace,
-                            color = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier
-                                .clip(MaterialTheme.shapes.small)
-                                .background(MaterialTheme.colorScheme.surfaceContainerHighest)
-                                .padding(horizontal = 8.dp, vertical = 4.dp),
-                        )
-                        Text(
-                            stringResource(description),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                }
-                Text(stringResource(R.string.rule_help_regex_case), style = MaterialTheme.typography.bodyMedium)
-                HorizontalDivider()
-                HelpSection(R.string.rule_help_combine_title, R.string.rule_help_combine)
-                HorizontalDivider()
-                HelpSection(R.string.rule_help_any_exclude_title, R.string.rule_help_any_exclude)
-            }
-        },
-        confirmButton = {
-            TextButton(onClick = onDismiss) { Text(stringResource(R.string.rule_help_close)) }
-        },
-    )
-}
-
-@Composable
-private fun HelpSection(@StringRes title: Int, @StringRes body: Int) {
-    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Text(stringResource(title), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-        Text(stringResource(body), style = MaterialTheme.typography.bodyMedium)
-    }
-}
-
-@Composable
-private fun RuleTimePickerDialog(
-    @StringRes title: Int,
-    initialMinute: Int,
-    onConfirm: (Int) -> Unit,
-    onDismiss: () -> Unit,
-) {
-    val context = LocalContext.current
-    val state = rememberTimePickerState(
-        initialHour = initialMinute / 60,
-        initialMinute = initialMinute % 60,
-        is24Hour = DateFormat.is24HourFormat(context),
-    )
-    TimePickerDialog(
-        onDismissRequest = onDismiss,
-        title = {
-            Text(
-                stringResource(title),
-                style = MaterialTheme.typography.labelLarge,
-                modifier = Modifier.padding(bottom = 20.dp),
-            )
-        },
-        confirmButton = {
-            TextButton(onClick = { onConfirm(state.hour * 60 + state.minute) }) {
-                Text(stringResource(R.string.rule_time_ok))
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) { Text(stringResource(R.string.rule_time_cancel)) }
-        },
-    ) { TimePicker(state = state) }
-}
-
-@Composable
-private fun DryRunSheet(
-    result: DryRunResult,
-    appInfo: AppInfoCache,
-    onDismiss: () -> Unit,
-) {
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
-        Column(
-            modifier = Modifier.fillMaxHeight(0.85f).padding(horizontal = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            Text(stringResource(R.string.rule_dry_run_title), style = MaterialTheme.typography.titleLargeEmphasized)
-            Text(
-                stringResource(
-                    R.string.rule_dry_run_summary,
-                    result.totalChecked,
-                    result.matchedCount,
-                    result.changedCount,
-                ),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            if (result.items.isEmpty()) {
-                Box(Modifier.fillMaxWidth().padding(vertical = 32.dp), contentAlignment = Alignment.Center) {
-                    Text(
-                        stringResource(R.string.rule_dry_run_empty),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            } else {
-                LazyColumn(
-                    modifier = Modifier.weight(1f),
-                    contentPadding = PaddingValues(bottom = 24.dp),
-                    verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap),
-                ) {
-                    itemsIndexed(result.items, key = { _, item -> item.record.id }) { i, item ->
-                        val snap = item.record.snapshot
-                        Surface(
-                            modifier = Modifier.fillMaxWidth(),
-                            shape = segmentShape(i, result.items.size),
-                            color = segmentColor,
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(12.dp),
-                                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                AppIcon(snap.packageName, appInfo, Modifier.size(36.dp))
-                                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                    Text(
-                                        snap.title.ifBlank { snap.appLabel },
-                                        style = MaterialTheme.typography.titleSmallEmphasized,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                    if (snap.text.isNotBlank()) {
-                                        Text(
-                                            snap.text,
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                        )
-                                    }
-                                }
-                                if (item.changed) {
-                                    Text(
-                                        stringResource(
-                                            R.string.rule_dry_run_changed,
-                                            stringResource(decisionLabel(item.oldDecision)),
-                                            stringResource(decisionLabel(item.newDecision)),
-                                        ),
-                                        style = MaterialTheme.typography.labelSmallEmphasized,
-                                        color = MaterialTheme.colorScheme.primary,
-                                    )
-                                } else {
-                                    DecisionBadge(item.newDecision, levelColor = null)
-                                }
-                            }
-                        }
-                    }
-                }
-            }
         }
     }
 }
