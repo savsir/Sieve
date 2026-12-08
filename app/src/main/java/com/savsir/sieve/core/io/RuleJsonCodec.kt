@@ -136,7 +136,10 @@ object RuleJsonCodec {
  * with equal conditions only one of them can ever take effect.
  */
 fun Rule.identityKey(): String {
-    fun c(t: com.savsir.sieve.core.model.TextCondition?) = t?.let { "${it.mode}:${it.pattern}" } ?: ""
+    fun c(t: com.savsir.sieve.core.model.TextCondition?) = t?.let { cond ->
+        val fields = cond.fields?.takeIf { it.isNotEmpty() && it != com.savsir.sieve.core.model.TextCondition.DEFAULT_FIELDS }
+        "${cond.mode}:${cond.pattern}" + (fields?.sorted()?.joinToString(",", prefix = "@") ?: "")
+    } ?: ""
     return listOf(
         packages.sorted().joinToString(","),
         c(title),

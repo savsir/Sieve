@@ -16,6 +16,7 @@ import com.savsir.sieve.core.model.Rule
 import com.savsir.sieve.core.model.RuleAction
 import com.savsir.sieve.core.model.RuleSource
 import com.savsir.sieve.core.model.TextCondition
+import com.savsir.sieve.core.model.TextField
 import com.savsir.sieve.core.model.TimeWindow
 import com.savsir.sieve.core.presets.displayName
 import com.savsir.sieve.data.AppContainer
@@ -61,6 +62,13 @@ data class RuleForm(
     val packages: Set<String> = emptySet(),
     val anyTextMode: MatchMode = MatchMode.CONTAINS,
     val anyTextPattern: String = "",
+    /** Where [anyTextPattern] is searched; never empty. */
+    val anyTextFields: Set<TextField> = TextCondition.DEFAULT_FIELDS,
+    /**
+     * Shows the separate title, text and sender fields and a regex switch per field. Only set for a
+     * rule the single search box cannot show: one using those fields, or mixing regex and plain text.
+     */
+    val advanced: Boolean = false,
     val titleMode: MatchMode = MatchMode.CONTAINS,
     val titlePattern: String = "",
     val textMode: MatchMode = MatchMode.CONTAINS,
@@ -112,9 +120,13 @@ data class RuleForm(
         return errors
     }
 
+    /** Regex mode of the single search box and its exclusion, in the simple layout. */
+    val regex: Boolean get() = anyTextMode == MatchMode.REGEX
+
     fun toRule(): Rule {
         fun cond(mode: MatchMode, pattern: String) =
             if (pattern.isBlank()) null else TextCondition(mode, pattern)
+        val fields = anyTextFields.takeIf { it.isNotEmpty() && it != TextCondition.DEFAULT_FIELDS }
         val prioritize = action == RuleAction.PRIORITIZE
         return Rule(
             id = id,
@@ -124,7 +136,7 @@ data class RuleForm(
             title = cond(titleMode, titlePattern),
             text = cond(textMode, textPattern),
             sender = cond(senderMode, senderPattern),
-            anyText = cond(anyTextMode, anyTextPattern),
+            anyText = cond(anyTextMode, anyTextPattern)?.copy(fields = fields),
             exclude = cond(excludeMode, excludePattern),
             requiresAmount = requiresAmount,
             minAmount = if (requiresAmount) minAmount.trim().toLongOrNull()?.takeIf { it > 0 } else null,
@@ -152,20 +164,36 @@ data class RuleForm(
     }
 }
 
+/** Whether [rule] needs [RuleForm.advanced]: the single search box cannot show it. */
+internal fun needsAdvanced(rule: Rule): Boolean {
+    fun used(c: TextCondition?) = c != null && c.pattern.isNotBlank()
+    if (used(rule.title) || used(rule.text) || used(rule.sender)) return true
+    val any = rule.anyText
+    val exclude = rule.exclude
+    return used(any) && used(exclude) && any!!.mode != exclude!!.mode
+}
+
 fun RuleForm.Companion.from(rule: Rule): RuleForm = RuleForm(
     id = rule.id,
     name = rule.name,
     enabled = rule.enabled,
     packages = rule.packages,
-    anyTextMode = rule.anyText?.mode ?: MatchMode.CONTAINS,
+    // In the simple layout one regex switch covers both boxes, so an exclusion alone sets it too.
+    anyTextMode = rule.anyText?.takeIf { it.pattern.isNotBlank() }?.mode
+        ?: rule.exclude?.takeIf { it.pattern.isNotBlank() }?.mode
+        ?: MatchMode.CONTAINS,
     anyTextPattern = rule.anyText?.pattern.orEmpty(),
+    anyTextFields = rule.anyText?.fields?.takeIf { it.isNotEmpty() } ?: TextCondition.DEFAULT_FIELDS,
+    advanced = needsAdvanced(rule),
     titleMode = rule.title?.mode ?: MatchMode.CONTAINS,
     titlePattern = rule.title?.pattern.orEmpty(),
     textMode = rule.text?.mode ?: MatchMode.CONTAINS,
     textPattern = rule.text?.pattern.orEmpty(),
     senderMode = rule.sender?.mode ?: MatchMode.CONTAINS,
     senderPattern = rule.sender?.pattern.orEmpty(),
-    excludeMode = rule.exclude?.mode ?: MatchMode.CONTAINS,
+    excludeMode = rule.exclude?.takeIf { it.pattern.isNotBlank() }?.mode
+        ?: rule.anyText?.takeIf { it.pattern.isNotBlank() }?.mode
+        ?: MatchMode.CONTAINS,
     excludePattern = rule.exclude?.pattern.orEmpty(),
     requiresAmount = rule.requiresAmount,
     minAmount = rule.minAmount?.toString().orEmpty(),
@@ -266,14 +294,20 @@ class RuleEditViewModel(
 
     init {
         if (ruleId == 0L && duplicateFromId == 0L) {
-            val titleCond = prefillTitle?.takeIf { it.isNotBlank() }
+            // The search box holds one text: the sender says more than a title, which messaging
+            // apps often fill with a group or conversation name.
             val senderCond = prefillSender?.takeIf { it.isNotBlank() }
+            val titleCond = prefillTitle?.takeIf { it.isNotBlank() }
             val initial = RuleForm(
                 name = prefillName.orEmpty(),
                 action = if (prefillStack) RuleAction.STACK else RuleAction.PRIORITIZE,
                 packages = setOfNotNull(prefillPackage?.takeIf { it.isNotBlank() }),
-                titlePattern = titleCond.orEmpty(),
-                senderPattern = senderCond.orEmpty(),
+                anyTextPattern = (senderCond ?: titleCond).orEmpty(),
+                anyTextFields = when {
+                    senderCond != null -> setOf(TextField.SENDER)
+                    titleCond != null -> setOf(TextField.TITLE)
+                    else -> TextCondition.DEFAULT_FIELDS
+                },
             )
             _initialForm.value = initial
             _form.value = initial

@@ -8,6 +8,7 @@ import com.savsir.sieve.core.model.RuleAction
 import com.savsir.sieve.core.model.RuleSource
 import com.savsir.sieve.core.model.SMS_PACKAGE_TOKEN
 import com.savsir.sieve.core.model.TextCondition
+import com.savsir.sieve.core.model.TextField
 import com.savsir.sieve.core.model.TimeWindow
 import java.time.DayOfWeek
 import org.junit.Assert.assertEquals
@@ -78,6 +79,59 @@ class RuleFormTest {
         assertTrue(none.copy(requiresAmount = true).validate(matcher).isEmpty())
         assertTrue(none.copy(timeEnabled = true).validate(matcher).isEmpty())
         assertTrue(none.copy(senderPattern = "x").validate(matcher).isEmpty())
+    }
+
+    @Test
+    fun searchFieldsRoundTripAndDefaultStaysUnset() {
+        val sender = Rule(
+            id = 5,
+            name = "Mom",
+            anyText = TextCondition(MatchMode.CONTAINS, "anne", setOf(TextField.SENDER)),
+            action = RuleAction.PRIORITIZE,
+            level = Level.HIGH,
+        )
+        assertEquals(sender, RuleForm.from(sender).toRule())
+        assertFalse(RuleForm.from(sender).advanced)
+
+        val form = valid().copy(anyTextPattern = "acil")
+        assertEquals(null, form.toRule().anyText!!.fields)
+        assertEquals(
+            setOf(TextField.TITLE),
+            form.copy(anyTextFields = setOf(TextField.TITLE)).toRule().anyText!!.fields,
+        )
+    }
+
+    @Test
+    fun advancedOnlyForRulesTheSearchBoxCannotShow() {
+        val base = Rule(name = "r", action = RuleAction.BLOCK)
+        assertFalse(needsAdvanced(base))
+        assertFalse(needsAdvanced(base.copy(anyText = TextCondition(MatchMode.REGEX, "a|b"))))
+        assertFalse(
+            needsAdvanced(
+                base.copy(
+                    anyText = TextCondition(MatchMode.REGEX, "a|b"),
+                    exclude = TextCondition(MatchMode.REGEX, "c"),
+                ),
+            ),
+        )
+        assertTrue(needsAdvanced(base.copy(title = TextCondition(MatchMode.CONTAINS, "x"))))
+        assertTrue(needsAdvanced(base.copy(sender = TextCondition(MatchMode.CONTAINS, "x"))))
+        assertTrue(
+            needsAdvanced(
+                base.copy(
+                    anyText = TextCondition(MatchMode.CONTAINS, "a"),
+                    exclude = TextCondition(MatchMode.REGEX, "c"),
+                ),
+            ),
+        )
+    }
+
+    @Test
+    fun excludeAloneSetsTheSharedRegexMode() {
+        val rule = Rule(name = "r", action = RuleAction.BLOCK, exclude = TextCondition(MatchMode.REGEX, "a|b"))
+        val form = RuleForm.from(rule)
+        assertTrue(form.regex)
+        assertEquals(rule, form.toRule())
     }
 
     @Test

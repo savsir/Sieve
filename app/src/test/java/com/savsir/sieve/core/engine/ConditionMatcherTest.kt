@@ -6,6 +6,7 @@ import com.savsir.sieve.core.model.Rule
 import com.savsir.sieve.core.model.RuleAction
 import com.savsir.sieve.core.model.SMS_PACKAGE_TOKEN
 import com.savsir.sieve.core.model.TextCondition
+import com.savsir.sieve.core.model.TextField
 import com.savsir.sieve.core.model.TimeWindow
 import java.time.DayOfWeek
 import java.time.ZoneId
@@ -204,6 +205,26 @@ class ConditionMatcherTest {
         assertTrue(matcher.matches(r, snap(title = "Bilgi", text = "ACİL işlem"), now))
         assertFalse(matcher.matches(r, snap(title = "Bilgi", text = "normal"), now))
         assertTrue(matcher.matches(rule(anyText = TextCondition(MatchMode.CONTAINS, "  ")), snap(), now))
+    }
+
+    @Test
+    fun anyTextSearchesOnlySelectedFields() {
+        val senderOnly = rule(anyText = TextCondition(MatchMode.CONTAINS, "anne", setOf(TextField.SENDER)))
+        assertTrue(matcher.matches(senderOnly, snap(title = "Aile", text = "selam", sender = "Anne"), now))
+        assertFalse(matcher.matches(senderOnly, snap(title = "Aile", text = "anne aradı", sender = "Baba"), now))
+        // Without a sender the title stands in for it.
+        assertTrue(matcher.matches(senderOnly, snap(title = "Anne", text = "selam"), now))
+
+        val textOrSender = rule(
+            anyText = TextCondition(MatchMode.CONTAINS, "acil", setOf(TextField.TEXT, TextField.SENDER)),
+        )
+        assertTrue(matcher.matches(textOrSender, snap(title = "Grup", text = "acil gel", sender = "Ali"), now))
+        assertTrue(matcher.matches(textOrSender, snap(title = "Grup", text = "selam", sender = "Acil Servis"), now))
+        assertFalse(matcher.matches(textOrSender, snap(title = "Acil", text = "selam", sender = "Ali"), now))
+
+        // An empty set falls back to title or text.
+        val empty = rule(anyText = TextCondition(MatchMode.CONTAINS, "acil", emptySet()))
+        assertTrue(matcher.matches(empty, snap(title = "Acil", text = "x"), now))
     }
 
     @Test

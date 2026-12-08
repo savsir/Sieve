@@ -44,6 +44,7 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Apps
 import androidx.compose.material.icons.filled.Block
 import androidx.compose.material.icons.filled.Bolt
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Code
 import androidx.compose.material.icons.filled.ContentCopy
@@ -100,6 +101,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -125,6 +127,7 @@ import com.savsir.sieve.core.model.Level
 import com.savsir.sieve.core.model.MatchMode
 import com.savsir.sieve.core.model.RuleAction
 import com.savsir.sieve.core.model.SMS_PACKAGE_TOKEN
+import com.savsir.sieve.core.model.TextField
 import com.savsir.sieve.service.AppInfoCache
 import com.savsir.sieve.ui.components.AppIcon
 import com.savsir.sieve.ui.components.ConnectedChoiceRow
@@ -347,55 +350,79 @@ fun RuleEditScreen(
             }
 
             // Conditions
-            SectionCard(Icons.Filled.FilterAlt, R.string.rule_conditions, R.string.rule_conditions_desc) {
-                ConditionField(
-                    label = R.string.rule_cond_any_text,
-                    icon = Icons.Filled.Search,
-                    mode = f.anyTextMode,
-                    pattern = f.anyTextPattern,
-                    invalid = RuleFormError.INVALID_ANY_TEXT_REGEX in errors,
-                    errorRes = R.string.rule_error_invalid_any_text_regex,
-                    onMode = { m -> viewModel.update { it.copy(anyTextMode = m) } },
-                    onPattern = { p -> viewModel.update { it.copy(anyTextPattern = p) } },
-                )
-                ConditionField(
-                    label = R.string.rule_cond_title,
-                    icon = Icons.Filled.Title,
-                    mode = f.titleMode,
-                    pattern = f.titlePattern,
-                    invalid = RuleFormError.INVALID_TITLE_REGEX in errors,
-                    onMode = { m -> viewModel.update { it.copy(titleMode = m) } },
-                    onPattern = { p -> viewModel.update { it.copy(titlePattern = p) } },
-                )
-                ConditionField(
-                    label = R.string.rule_cond_text,
-                    icon = Icons.AutoMirrored.Filled.Notes,
-                    mode = f.textMode,
-                    pattern = f.textPattern,
-                    invalid = RuleFormError.INVALID_TEXT_REGEX in errors,
-                    onMode = { m -> viewModel.update { it.copy(textMode = m) } },
-                    onPattern = { p -> viewModel.update { it.copy(textPattern = p) } },
-                )
-                ConditionField(
-                    label = R.string.rule_cond_sender,
-                    icon = Icons.Filled.Person,
-                    mode = f.senderMode,
-                    pattern = f.senderPattern,
-                    invalid = RuleFormError.INVALID_SENDER_REGEX in errors,
-                    onMode = { m -> viewModel.update { it.copy(senderMode = m) } },
-                    onPattern = { p -> viewModel.update { it.copy(senderPattern = p) } },
-                )
-                ConditionField(
-                    label = R.string.rule_cond_exclude,
-                    icon = Icons.Filled.Block,
-                    mode = f.excludeMode,
-                    pattern = f.excludePattern,
-                    invalid = RuleFormError.INVALID_EXCLUDE_REGEX in errors,
-                    errorRes = R.string.rule_error_invalid_exclude_regex,
-                    hintRes = R.string.rule_cond_exclude_desc,
-                    onMode = { m -> viewModel.update { it.copy(excludeMode = m) } },
-                    onPattern = { p -> viewModel.update { it.copy(excludePattern = p) } },
-                )
+            SectionCard(
+                Icons.Filled.FilterAlt,
+                R.string.rule_conditions,
+                R.string.rule_conditions_desc,
+                trailing = if (f.advanced) {
+                    null
+                } else {
+                    {
+                        RegexChip(selected = f.regex) { on ->
+                            val m = if (on) MatchMode.REGEX else MatchMode.CONTAINS
+                            viewModel.update { it.copy(anyTextMode = m, excludeMode = m) }
+                        }
+                    }
+                },
+            ) {
+                if (f.advanced) {
+                    ConditionField(
+                        label = R.string.rule_cond_search,
+                        icon = Icons.Filled.Search,
+                        mode = f.anyTextMode,
+                        pattern = f.anyTextPattern,
+                        invalid = RuleFormError.INVALID_ANY_TEXT_REGEX in errors,
+                        errorRes = R.string.rule_error_invalid_any_text_regex,
+                        onMode = { m -> viewModel.update { it.copy(anyTextMode = m) } },
+                        onPattern = { p -> viewModel.update { it.copy(anyTextPattern = p) } },
+                    )
+                    SearchFieldChips(f.anyTextFields) { fields -> viewModel.update { it.copy(anyTextFields = fields) } }
+                    ConditionField(
+                        label = R.string.rule_cond_title,
+                        icon = Icons.Filled.Title,
+                        mode = f.titleMode,
+                        pattern = f.titlePattern,
+                        invalid = RuleFormError.INVALID_TITLE_REGEX in errors,
+                        onMode = { m -> viewModel.update { it.copy(titleMode = m) } },
+                        onPattern = { p -> viewModel.update { it.copy(titlePattern = p) } },
+                    )
+                    ConditionField(
+                        label = R.string.rule_cond_text,
+                        icon = Icons.AutoMirrored.Filled.Notes,
+                        mode = f.textMode,
+                        pattern = f.textPattern,
+                        invalid = RuleFormError.INVALID_TEXT_REGEX in errors,
+                        onMode = { m -> viewModel.update { it.copy(textMode = m) } },
+                        onPattern = { p -> viewModel.update { it.copy(textPattern = p) } },
+                    )
+                    ConditionField(
+                        label = R.string.rule_cond_sender,
+                        icon = Icons.Filled.Person,
+                        mode = f.senderMode,
+                        pattern = f.senderPattern,
+                        invalid = RuleFormError.INVALID_SENDER_REGEX in errors,
+                        onMode = { m -> viewModel.update { it.copy(senderMode = m) } },
+                        onPattern = { p -> viewModel.update { it.copy(senderPattern = p) } },
+                    )
+                    ConditionField(
+                        label = R.string.rule_cond_exclude,
+                        icon = Icons.Filled.Block,
+                        mode = f.excludeMode,
+                        pattern = f.excludePattern,
+                        invalid = RuleFormError.INVALID_EXCLUDE_REGEX in errors,
+                        errorRes = R.string.rule_error_invalid_exclude_regex,
+                        hintRes = R.string.rule_cond_exclude_desc,
+                        onMode = { m -> viewModel.update { it.copy(excludeMode = m) } },
+                        onPattern = { p -> viewModel.update { it.copy(excludePattern = p) } },
+                    )
+                } else {
+                    SimpleConditions(
+                        form = f,
+                        anyTextInvalid = RuleFormError.INVALID_ANY_TEXT_REGEX in errors,
+                        excludeInvalid = RuleFormError.INVALID_EXCLUDE_REGEX in errors,
+                        onUpdate = viewModel::update,
+                    )
+                }
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                 Column {
                     ToggleRow(
@@ -591,6 +618,7 @@ private fun SectionCard(
     icon: ImageVector,
     @StringRes title: Int,
     @StringRes description: Int,
+    trailing: (@Composable () -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     Card(
@@ -615,6 +643,7 @@ private fun SectionCard(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
+                trailing?.invoke()
             }
             content()
         }
@@ -665,6 +694,116 @@ private fun ToggleRow(
         }
         SieveSwitch(checked = checked, onCheckedChange = null)
     }
+}
+
+/**
+ * One search box with chips for where to search, and an exclusion box that opens on demand. The
+ * card's regex chip sets the mode of both boxes.
+ */
+@Composable
+private fun SimpleConditions(
+    form: RuleForm,
+    anyTextInvalid: Boolean,
+    excludeInvalid: Boolean,
+    onUpdate: ((RuleForm) -> RuleForm) -> Unit,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        OutlinedTextField(
+            value = form.anyTextPattern,
+            onValueChange = { p -> onUpdate { it.copy(anyTextPattern = p) } },
+            label = { Text(stringResource(R.string.rule_cond_search)) },
+            leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
+            singleLine = true,
+            isError = anyTextInvalid,
+            supportingText = when {
+                anyTextInvalid -> ({ Text(stringResource(R.string.rule_error_invalid_any_text_regex)) })
+                form.regex -> ({ Text(stringResource(R.string.rule_cond_hint_regex)) })
+                else -> null
+            },
+            modifier = Modifier.fillMaxWidth(),
+        )
+        SearchFieldChips(form.anyTextFields) { fields -> onUpdate { it.copy(anyTextFields = fields) } }
+    }
+
+    var excludeOpen by rememberSaveable { mutableStateOf(false) }
+    if (excludeOpen || form.excludePattern.isNotBlank()) {
+        OutlinedTextField(
+            value = form.excludePattern,
+            onValueChange = { p ->
+                excludeOpen = true
+                onUpdate { it.copy(excludePattern = p) }
+            },
+            label = { Text(stringResource(R.string.rule_cond_exclude)) },
+            leadingIcon = { Icon(Icons.Filled.Block, contentDescription = null) },
+            trailingIcon = {
+                IconButton(onClick = {
+                    excludeOpen = false
+                    onUpdate { it.copy(excludePattern = "") }
+                }) {
+                    Icon(Icons.Filled.Close, contentDescription = stringResource(R.string.rule_remove_exclude))
+                }
+            },
+            singleLine = true,
+            isError = excludeInvalid,
+            supportingText = {
+                Text(
+                    stringResource(
+                        if (excludeInvalid) R.string.rule_error_invalid_exclude_regex else R.string.rule_cond_exclude_desc,
+                    ),
+                )
+            },
+            modifier = Modifier.fillMaxWidth(),
+        )
+    } else {
+        TextButton(onClick = { excludeOpen = true }) {
+            Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(ButtonDefaults.IconSize))
+            Text(stringResource(R.string.rule_add_exclude), modifier = Modifier.padding(start = 8.dp))
+        }
+    }
+}
+
+@StringRes
+private fun fieldLabel(field: TextField): Int = when (field) {
+    TextField.TITLE -> R.string.rule_cond_title
+    TextField.TEXT -> R.string.rule_cond_text
+    TextField.SENDER -> R.string.rule_cond_sender
+}
+
+/** Where the search box looks; any number can be on, but the last one cannot be turned off. */
+@Composable
+private fun SearchFieldChips(selected: Set<TextField>, onChange: (Set<TextField>) -> Unit) {
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        TextField.entries.forEach { field ->
+            val on = field in selected
+            FilterChip(
+                selected = on,
+                onClick = {
+                    val next = if (on) selected - field else selected + field
+                    if (next.isNotEmpty()) onChange(next)
+                },
+                label = { Text(stringResource(fieldLabel(field))) },
+                leadingIcon = if (on) {
+                    { Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(FilterChipDefaults.IconSize)) }
+                } else {
+                    null
+                },
+            )
+        }
+    }
+}
+
+@Composable
+private fun RegexChip(selected: Boolean, onChange: (Boolean) -> Unit) {
+    FilterChip(
+        selected = selected,
+        onClick = { onChange(!selected) },
+        label = { Text(stringResource(R.string.rule_mode_regex)) },
+        leadingIcon = if (selected) {
+            { Icon(Icons.Filled.Code, contentDescription = null, modifier = Modifier.size(FilterChipDefaults.IconSize)) }
+        } else {
+            null
+        },
+    )
 }
 
 @Composable

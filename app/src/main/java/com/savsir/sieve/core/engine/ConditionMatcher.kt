@@ -5,6 +5,7 @@ import com.savsir.sieve.core.model.NotificationSnapshot
 import com.savsir.sieve.core.model.Rule
 import com.savsir.sieve.core.model.SMS_PACKAGE_TOKEN
 import com.savsir.sieve.core.model.TextCondition
+import com.savsir.sieve.core.model.TextField
 import com.savsir.sieve.core.model.TimeWindow
 import com.savsir.sieve.core.text.TextNormalizer
 import java.time.ZonedDateTime
@@ -63,7 +64,8 @@ class ConditionMatcher {
         if (!textMatches(rule.text, n.text)) return false
         val anyText = rule.anyText
         if (anyText != null && anyText.pattern.isNotBlank()) {
-            if (!textMatches(anyText, n.title) && !textMatches(anyText, n.text)) return false
+            val fields = anyText.fields?.takeIf { it.isNotEmpty() } ?: TextCondition.DEFAULT_FIELDS
+            if (fields.none { textMatches(anyText, fieldValue(it, n)) }) return false
         }
         if (!textMatches(rule.sender, n.sender ?: n.title)) return false
         val exclude = rule.exclude
@@ -87,6 +89,13 @@ class ConditionMatcher {
         ) return false
         val tw = rule.timeWindow
         return tw == null || inWindow(tw, now)
+    }
+
+    /** The sender falls back to the title, as for [Rule.sender]: many apps put the sender there. */
+    private fun fieldValue(field: TextField, n: NotificationSnapshot): String = when (field) {
+        TextField.TITLE -> n.title
+        TextField.TEXT -> n.text
+        TextField.SENDER -> n.sender ?: n.title
     }
 
     /** Null if [pattern] is a valid regex, otherwise a human-readable error. */

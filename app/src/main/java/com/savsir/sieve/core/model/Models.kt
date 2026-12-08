@@ -18,8 +18,23 @@ enum class RuleSource { PRESET, USER, IMPORT }
 /** Display order of the rules list; it does not affect matching. */
 enum class RuleSort { ADDED, NAME, ACTION }
 
+/** Notification fields a [Rule.anyText] condition can search. */
+enum class TextField { TITLE, TEXT, SENDER }
+
+/**
+ * [fields] is only used by [Rule.anyText]: the fields to search, any of which may match. Null (or
+ * empty) means [DEFAULT_FIELDS], which keeps rules saved before the field was added unchanged.
+ */
 @Serializable
-data class TextCondition(val mode: MatchMode, val pattern: String)
+data class TextCondition(
+    val mode: MatchMode,
+    val pattern: String,
+    val fields: Set<TextField>? = null,
+) {
+    companion object {
+        val DEFAULT_FIELDS: Set<TextField> = setOf(TextField.TITLE, TextField.TEXT)
+    }
+}
 
 /** Minutes of day 0..1439; empty [days] means every day. */
 @Serializable
@@ -32,7 +47,7 @@ const val SMS_PACKAGE_TOKEN = "@sms"
  * [RuleAction.PRIORITIZE]; [throttleWindowMs] is required iff [action] is [RuleAction.THROTTLE];
  * [packages] must not be empty when [action] is [RuleAction.ALLOWLIST];
  * [minAmount] (whole units, any currency) is only set together with [requiresAmount].
- * [anyText] must match either [NotificationSnapshot.title] or [NotificationSnapshot.text];
+ * [anyText] must match any of its [TextCondition.fields] (title or text by default);
  * [exclude] suppresses a match when it matches either title or text;
  * [throttlePerApp] scopes [RuleAction.THROTTLE] windows per package name.
  * A prioritized notification is posted at exactly the highest [level] among its matched rules.

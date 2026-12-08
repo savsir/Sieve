@@ -7,6 +7,7 @@ import com.savsir.sieve.core.model.Rule
 import com.savsir.sieve.core.model.RuleAction
 import com.savsir.sieve.core.model.RuleSource
 import com.savsir.sieve.core.model.TextCondition
+import com.savsir.sieve.core.model.TextField
 import com.savsir.sieve.core.model.TimeWindow
 import java.time.DayOfWeek
 import org.junit.Assert.assertEquals
@@ -168,6 +169,19 @@ class RuleJsonCodecTest {
             listOf(diffAnyText, diffExclude, diffPerApp),
             RuleJsonCodec.dedupe(listOf(base), listOf(diffAnyText, diffExclude, diffPerApp)),
         )
+    }
+
+    @Test
+    fun searchFieldsRoundTripAndAffectDedupe() {
+        val base = sample().copy(anyText = TextCondition(MatchMode.CONTAINS, "anne"))
+        val sender = base.copy(anyText = TextCondition(MatchMode.CONTAINS, "anne", setOf(TextField.SENDER)))
+        val back = RuleJsonCodec.decode(RuleJsonCodec.encode(listOf(sender))).getOrThrow().single()
+        assertEquals(sender.anyText, back.anyText)
+        assertFalse(RuleJsonCodec.encode(listOf(base)).contains("fields"))
+        // The default fields are the same rule as no fields.
+        val explicitDefault = base.copy(anyText = base.anyText!!.copy(fields = TextCondition.DEFAULT_FIELDS))
+        assertEquals(base.identityKey(), explicitDefault.identityKey())
+        assertEquals(listOf(sender), RuleJsonCodec.dedupe(listOf(base), listOf(sender, explicitDefault)))
     }
 
     @Test
