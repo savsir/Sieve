@@ -84,8 +84,10 @@ object SnapshotExtractor {
     }
 
     /** Thin Android adapter over [fromExtras]; not unit-tested. */
+    /** [pkg] is the attributed package (see [PackageAliases]), which may differ from the poster's. */
     fun fromSbn(
         sbn: StatusBarNotification,
+        pkg: String,
         appLabel: String,
         defaultSmsPackage: String?,
         redactedText: String?,
@@ -98,7 +100,7 @@ object SnapshotExtractor {
             ?.lastOrNull()
         return fromExtras(
             key = sbn.key,
-            pkg = sbn.packageName,
+            pkg = pkg,
             appLabel = appLabel,
             postedAt = sbn.postTime,
             title = extras?.getCharSequence(Notification.EXTRA_TITLE),
@@ -106,7 +108,7 @@ object SnapshotExtractor {
             bigText = extras?.getCharSequence(Notification.EXTRA_BIG_TEXT),
             lastMessageSender = lastMessage?.person?.name,
             lastMessageText = lastMessage?.text,
-            isSms = isSmsPackage(sbn.packageName, defaultSmsPackage),
+            isSms = isSmsPackage(pkg, defaultSmsPackage),
             apiLevel = Build.VERSION.SDK_INT,
             redactedText = redactedText,
         )

@@ -23,6 +23,14 @@ class AppInfoCache(private val pm: PackageManager) {
         return label
     }
 
+    /** Not cached: rarely called, and the answer changes when the app is installed or removed. */
+    fun isInstalled(pkg: String): Boolean = try {
+        pm.getApplicationInfo(pkg, 0)
+        true
+    } catch (e: PackageManager.NameNotFoundException) {
+        false
+    }
+
     fun icon(pkg: String): Drawable? {
         icons.get(pkg)?.let { return it }
         val icon = try {

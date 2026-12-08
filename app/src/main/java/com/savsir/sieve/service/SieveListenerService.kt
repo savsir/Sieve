@@ -111,16 +111,22 @@ class SieveListenerService : NotificationListenerService(), DecisionActions {
                     extras?.getCharSequence(Notification.EXTRA_TEXT)?.toString(),
                     extras?.getCharSequence(Notification.EXTRA_BIG_TEXT)?.toString(),
                 )
+                val pkg = PackageAliases.effectivePackage(
+                    sbn.packageName,
+                    notification.channelId,
+                    notification.shortcutId,
+                    appInfo::isInstalled,
+                )
                 val meta = IncomingMeta(
                     key = sbn.key,
-                    packageName = sbn.packageName,
+                    packageName = pkg,
                     isOngoing = sbn.isOngoing,
                     isGroupSummary = isGroupSummary(notification.flags, notification.group),
                     contentHash = contentHash,
                 )
                 // The filter runs on meta first; extraction and label lookup happen only if it passes.
                 handler.handle(meta, notification.contentIntent) {
-                    SnapshotExtractor.fromSbn(sbn, appInfo.label(sbn.packageName), defaultSmsPackage, redactedText)
+                    SnapshotExtractor.fromSbn(sbn, pkg, appInfo.label(pkg), defaultSmsPackage, redactedText)
                 }
             } catch (e: CancellationException) {
                 throw e
