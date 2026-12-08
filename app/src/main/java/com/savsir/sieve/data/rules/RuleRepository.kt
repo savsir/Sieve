@@ -18,6 +18,9 @@ class RuleRepository(private val dao: RuleDao) {
         dao.recordHits(ids, at)
     }
 
+    /** See [com.savsir.sieve.core.presets.PresetUpgrades]. */
+    suspend fun upgradePresets(): Int = dao.upgradePresets()
+
     /** Dedupes [incoming] against the current rules, inserts the rest (one transaction) and returns the count. */
     suspend fun importRules(incoming: List<Rule>): Int = dao.importDeduped(incoming)
 }

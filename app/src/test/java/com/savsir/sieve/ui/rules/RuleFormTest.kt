@@ -114,8 +114,25 @@ class RuleFormTest {
                 ),
             ),
         )
-        assertTrue(needsAdvanced(base.copy(title = TextCondition(MatchMode.CONTAINS, "x"))))
-        assertTrue(needsAdvanced(base.copy(sender = TextCondition(MatchMode.CONTAINS, "x"))))
+        // One of title, text or sender alone is a search in that field.
+        assertFalse(needsAdvanced(base.copy(title = TextCondition(MatchMode.CONTAINS, "x"))))
+        assertFalse(needsAdvanced(base.copy(sender = TextCondition(MatchMode.CONTAINS, "x"))))
+        assertTrue(
+            needsAdvanced(
+                base.copy(
+                    title = TextCondition(MatchMode.CONTAINS, "x"),
+                    text = TextCondition(MatchMode.CONTAINS, "y"),
+                ),
+            ),
+        )
+        assertTrue(
+            needsAdvanced(
+                base.copy(
+                    title = TextCondition(MatchMode.CONTAINS, "x"),
+                    anyText = TextCondition(MatchMode.CONTAINS, "y"),
+                ),
+            ),
+        )
         assertTrue(
             needsAdvanced(
                 base.copy(
@@ -124,6 +141,17 @@ class RuleFormTest {
                 ),
             ),
         )
+    }
+
+    @Test
+    fun singleFieldRuleOpensAsSearchInThatField() {
+        val rule = Rule(name = "r", action = RuleAction.BLOCK, sender = TextCondition(MatchMode.CONTAINS, "anne"))
+        val form = RuleForm.from(rule)
+        assertFalse(form.advanced)
+        assertEquals("anne", form.anyTextPattern)
+        assertEquals(setOf(TextField.SENDER), form.anyTextFields)
+        assertEquals(null, form.toRule().sender)
+        assertEquals(TextCondition(MatchMode.CONTAINS, "anne", setOf(TextField.SENDER)), form.toRule().anyText)
     }
 
     @Test

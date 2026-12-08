@@ -19,6 +19,7 @@ import com.savsir.sieve.core.model.TextCondition
 import com.savsir.sieve.core.model.TextField
 import com.savsir.sieve.core.model.TimeWindow
 import com.savsir.sieve.core.presets.displayName
+import com.savsir.sieve.core.presets.withSingleFieldAsSearch
 import com.savsir.sieve.data.AppContainer
 import com.savsir.sieve.data.history.HistoryRecord
 import com.savsir.sieve.service.AppInfoCache
@@ -165,7 +166,8 @@ data class RuleForm(
 }
 
 /** Whether [rule] needs [RuleForm.advanced]: the single search box cannot show it. */
-internal fun needsAdvanced(rule: Rule): Boolean {
+internal fun needsAdvanced(original: Rule): Boolean {
+    val rule = original.withSingleFieldAsSearch()
     fun used(c: TextCondition?) = c != null && c.pattern.isNotBlank()
     if (used(rule.title) || used(rule.text) || used(rule.sender)) return true
     val any = rule.anyText
@@ -173,7 +175,8 @@ internal fun needsAdvanced(rule: Rule): Boolean {
     return used(any) && used(exclude) && any!!.mode != exclude!!.mode
 }
 
-fun RuleForm.Companion.from(rule: Rule): RuleForm = RuleForm(
+/** A rule using one of title, text or sender alone is shown as a search in that field. */
+fun RuleForm.Companion.from(original: Rule): RuleForm = original.withSingleFieldAsSearch().let { rule -> RuleForm(
     id = rule.id,
     name = rule.name,
     enabled = rule.enabled,
@@ -210,7 +213,7 @@ fun RuleForm.Companion.from(rule: Rule): RuleForm = RuleForm(
     presetId = rule.presetId,
     hitCount = rule.hitCount,
     lastHitAt = rule.lastHitAt,
-)
+) }
 
 data class AppEntry(val pkg: String, val label: String)
 

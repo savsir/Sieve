@@ -7,6 +7,7 @@ import androidx.room.Query
 import androidx.room.Transaction
 import com.savsir.sieve.core.io.RuleJsonCodec
 import com.savsir.sieve.core.model.Rule
+import com.savsir.sieve.core.presets.PresetUpgrades
 import kotlinx.coroutines.flow.Flow
 
 @Dao
@@ -39,5 +40,15 @@ abstract class RuleDao {
         val fresh = RuleJsonCodec.dedupe(existing, incoming)
         if (fresh.isNotEmpty()) insertAll(fresh.map { it.copy(id = 0).toEntity() })
         return fresh.size
+    }
+
+    /** Upgrades installed copies of older preset versions in one transaction; returns how many changed. */
+    @Transaction
+    open suspend fun upgradePresets(): Int {
+        val plan = PresetUpgrades.plan(getAll().map { it.toModel() })
+        if (plan.isEmpty) return 0
+        plan.deletedIds.forEach { delete(it) }
+        insertAll(plan.updated.map { it.toEntity() })
+        return plan.updated.size + plan.deletedIds.size
     }
 }

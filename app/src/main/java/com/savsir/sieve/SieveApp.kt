@@ -30,7 +30,21 @@ class SieveApp : Application() {
         )
         ensureChannels()
         container.appScope.launch { removeLegacyConversationShortcut() }
+        upgradePresets()
         scheduleNextDigest()
+    }
+
+    /** Cheap and idempotent, so it runs on every start; it also catches older rules restored from a backup. */
+    private fun upgradePresets() {
+        container.appScope.launch {
+            try {
+                container.rules.upgradePresets()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w(TAG, "Upgrading presets failed: ${e.javaClass.simpleName}")
+            }
+        }
     }
 
     private fun scheduleNextDigest() {

@@ -5,6 +5,7 @@ import com.savsir.sieve.core.model.Rule
 import com.savsir.sieve.core.model.RuleAction
 import com.savsir.sieve.core.model.RuleSource
 import com.savsir.sieve.core.model.TextCondition
+import com.savsir.sieve.core.model.TextField
 
 /**
  * Noise rules ported from the DoNotNotify prebuilt rules (MIT, (c) 2025 Anuj,
@@ -16,12 +17,21 @@ object NoisePresets {
 
     private fun contains(p: String) = TextCondition(MatchMode.CONTAINS, p)
 
+    /**
+     * A rule with one of [title] or [text] becomes a single search in that field, as the editor
+     * shows it; one with both keeps the two separate conditions, since both must match.
+     */
     private fun noise(pkg: String, app: String, n: Int, title: TextCondition?, text: TextCondition?) = Rule(
         id = 0,
         name = "$app noise",
         packages = setOf(pkg),
-        title = title,
-        text = text,
+        title = title.takeIf { text != null },
+        text = text.takeIf { title != null },
+        anyText = when {
+            title != null && text != null -> null
+            title != null -> title.copy(fields = setOf(TextField.TITLE))
+            else -> text?.copy(fields = setOf(TextField.TEXT))
+        },
         action = RuleAction.BLOCK,
         source = RuleSource.PRESET,
         presetId = "noise.$pkg.$n",

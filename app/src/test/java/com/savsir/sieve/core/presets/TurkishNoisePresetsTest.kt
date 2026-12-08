@@ -41,8 +41,8 @@ class TurkishNoisePresetsTest {
     @Test
     fun patternsCompileAndIdsAreUnique() {
         for (r in TurkishNoisePresets.rules) {
-            assertNull(matcher.regexError(r.title!!.pattern))
-            assertNull(matcher.regexError(r.text!!.pattern))
+            assertNull(matcher.regexError(r.anyText!!.pattern))
+            assertNull(matcher.regexError(r.exclude!!.pattern))
         }
         assertEquals(rules.size, rules.map { it.presetId }.toSet().size)
     }

@@ -7,6 +7,7 @@ import com.savsir.sieve.core.model.RuleAction
 import com.savsir.sieve.core.model.RuleSource
 import com.savsir.sieve.core.model.SMS_PACKAGE_TOKEN
 import com.savsir.sieve.core.model.TextCondition
+import com.savsir.sieve.core.model.TextField
 
 /**
  * Finance and security rules. Every text pattern is a REGEX written in folded form
@@ -31,7 +32,8 @@ object FinancePresets {
 
     private val bankAndSms: Set<String> = BANK_PACKAGES + SMS_PACKAGE_TOKEN
 
-    private fun regex(p: String) = TextCondition(MatchMode.REGEX, p)
+    /** Searched in the text only, as these rules always were. */
+    private fun regex(p: String) = TextCondition(MatchMode.REGEX, p, setOf(TextField.TEXT))
 
     private fun preset(
         presetId: String,
@@ -45,7 +47,7 @@ object FinancePresets {
         id = 0,
         name = name,
         packages = packages,
-        text = text,
+        anyText = text,
         requiresAmount = requiresAmount,
         requiresRedacted = requiresRedacted,
         action = RuleAction.PRIORITIZE,
