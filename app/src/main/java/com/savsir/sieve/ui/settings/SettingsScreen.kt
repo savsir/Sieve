@@ -37,6 +37,7 @@ import com.savsir.sieve.R
 import com.savsir.sieve.data.settings.Settings
 import com.savsir.sieve.ui.components.SectionHeader
 import com.savsir.sieve.ui.components.SieveTopBar
+import com.savsir.sieve.ui.components.formatMinute
 import com.savsir.sieve.ui.components.pageColor
 
 @Composable
@@ -82,7 +83,7 @@ fun SettingsScreen(
             verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap),
         ) {
             val digestTimesBody = (settings ?: Settings()).digestTimesMinutes
-                .joinToString(", ") { "%02d:%02d".format(it / 60, it % 60) }
+                .joinToString(", ") { formatMinute(it) }
             SectionHeader(stringResource(R.string.settings_group_notifications))
             LinkGroup(
                 buildList {

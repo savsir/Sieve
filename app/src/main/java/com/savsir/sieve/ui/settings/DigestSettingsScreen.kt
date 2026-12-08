@@ -40,6 +40,7 @@ import com.savsir.sieve.notify.ChannelSpecs
 import com.savsir.sieve.ui.components.SectionHeader
 import com.savsir.sieve.ui.components.SegmentCard
 import com.savsir.sieve.ui.components.ShapedIcon
+import com.savsir.sieve.ui.components.formatMinute
 import com.savsir.sieve.ui.components.segmentColors
 import com.savsir.sieve.ui.onboarding.appNotificationSettingsIntent
 import com.savsir.sieve.ui.onboarding.startSafely
@@ -107,7 +108,7 @@ fun DigestSettingsScreen(viewModel: SettingsViewModel, onBack: () -> Unit) {
                     null
                 },
             ) {
-                Text("%02d:%02d".format(minute / 60, minute % 60))
+                Text(formatMinute(minute))
             }
         }
         if (times.size < MAX_DIGEST_TIMES) {

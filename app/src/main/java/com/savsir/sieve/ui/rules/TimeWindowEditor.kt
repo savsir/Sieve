@@ -37,10 +37,9 @@ import androidx.compose.ui.platform.LocalLocale
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.savsir.sieve.R
+import com.savsir.sieve.ui.components.formatMinute
 import java.time.DayOfWeek
 import java.time.format.TextStyle
-
-private fun formatMinute(minute: Int): String = "%02d:%02d".format(minute / 60, minute % 60)
 
 @Composable
 internal fun TimeWindowEditor(
